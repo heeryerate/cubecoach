@@ -1,9 +1,8 @@
 # CLAUDE.md — cubecoach
 
-CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is meant to ship later as a tool on hobbyplate.com at
-`/cubecoach/`.
+CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on hobbyplate.com at `/cubecoach/`.
 
-**Status (2026-12-18): 60 puzzles, each with simulator, timer and notes; no notes written yet. Not deployed, not in git.**
+**Status (2026-12-18): 60 puzzles, each with simulator, timer and notes; no notes written yet. Live at hobbyplate.com/cubecoach/.**
 
 ## First version
 1. **Timer**: time solves and keep a history, per puzzle type.
@@ -37,6 +36,8 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is meant to shi
 - Node is 20.11 on this Mac, so the sibling apps pin Vite 6 and Vitest 3. Check `node -v` first.
 
 ## Commands
+- Deploy: `vercel --prod --scope mo-hi-puppyhood` from this folder. The hub proxies to `cubecoach-ten.vercel.app`.
+  Vercel runs the tests too. `engines` in `package.json` keeps it below Node 25, where jsdom's `localStorage` breaks.
 - `npm run dev`; `npm test`; `npm run build` (type check, tests, then Vite, so a photo with metadata stops the build).
 - `npm run e2e`: build, then drive it in headless Chrome under `/cubecoach/`, four browsers at once for the 60 pages.
   `SHOTS=<folder>` saves screenshots.
