@@ -1,0 +1,100 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { PUZZLES, puzzleById } from '../src/puzzles';
+import { applied, fresh, goTo, invert, retrace, steps, turn, withSolution } from '../src/sim/session';
+import { kpuzzleFor } from '../src/sim/kpuzzle';
+import { isSolved, solve, type Solver } from '../src/sim/solve';
+import { halfTurns, randomTurns, turnsOf } from '../src/sim/turns';
+import { canSlice } from '../src/sim/square1';
+
+const kpuzzle = (id: string) => kpuzzleFor(puzzleById(id)!);
+const finds = (find: Solver['find']): Solver => ({ find, centresHome: true });
+const SCRAMBLES: Record<string, string> = {
+  333: "U D' L' B2 R' B D' L' F U F' U2 B U2 B R2 B D2 B L2 F'",
+  444: "U B2 D' Uw2 L F2 U' Rw2 Fw2 U' Fw' Rw",
+  pyraminx: "L' U R B' L U' B' b' r l u",
+  megaminx: "R++ D++ R-- D-- R-- D++ R++ D-- U\nR++ D-- U'",
+  square1: '(-5, 0) / (3, 3) / (3, 0) / (-1, -4) / (-3, 3) / (-3, 0) / (0, -5) / (-3, 0) / (4, -1) / (-4, 0) / (2, 0) / (-2, 0) /',
+};
+
+describe('session', () => {
+  it('steps, drops later moves on a new turn, and marks a solution', () => {
+    let s = turn(turn(turn(fresh(['F']), 'R'), 'U'), 'L');
+    s = goTo(s, 1);
+    expect(applied(s)).toEqual(['F', 'R']);
+    expect(turn(s, 'B').moves).toEqual(['R', 'B']);
+    const solved = withSolution(s, ["R'", "F'"], 'retrace');
+    expect(solved).toMatchObject({ moves: ['R', "R'", "F'"], pos: 1, solution: { from: 1, kind: 'retrace' } });
+    expect(turn(solved, 'B').solution).toBeUndefined();
+    expect([goTo(s, -1).pos, goTo(s, 99).pos]).toEqual([0, 3]);
+  });
+  it('reads and reverses every notation', () => {
+    expect(steps("(1, 0) / (-3,3)/")).toEqual(['(1, 0)', '/', '(-3,3)', '/']);
+    expect(['R', "R'", 'R2', 'R++', 'D--', '/', '(1, -2)', '(0, 3)'].map((step) => invert(step))).toEqual(["R'", 'R', "R2'", 'R--', 'D++', '/', '(-1, 2)', '(0, -3)']);
+  });
+  it('leaves out steps that cancel when retracing', () => expect(retrace(turn(turn(turn(fresh(['F']), 'R'), "R'"), 'U'))).toEqual(["U'", "F'"]));
+});
+
+describe('solving', () => {
+  it.each(Object.entries(SCRAMBLES))('retraces %s', async (id, scramble) => {
+    const k = await kpuzzle(id), s = fresh(steps(scramble));
+    expect(isSolved(k.defaultPattern().applyAlg(scramble))).toBe(false);
+    const found = await solve(k, s);
+    expect(found.kind).toBe('retrace');
+    expect(isSolved(k.defaultPattern().applyAlg([...applied(s), ...found.steps].join(' ')))).toBe(true);
+  });
+  it('accepts a right answer, and refuses a wrong, failing or late one', async () => {
+    const k = await kpuzzle('333'), s = fresh(['R', 'U']);
+    let stopped = false;
+    expect(await solve(k, s, finds(async () => "U' R'"))).toEqual({ steps: ["U'", "R'"], kind: 'computer' });
+    expect(await solve(k, s, finds(async () => "R' U'"))).toEqual({ steps: ["U'", "R'"], kind: 'retrace' });
+    expect((await solve(k, s, finds(async () => { throw new Error('x'); }))).kind).toBe('retrace');
+    expect((await solve(k, s, finds((_, stop) => { stop.addEventListener('abort', () => { stopped = true; }); return new Promise(() => {}); }), 20)).kind).toBe('retrace');
+    expect(stopped).toBe(true);
+  });
+  it('brings the centres home before asking the solver', async () => {
+    const k = await kpuzzle('333');
+    const found = await solve(k, fresh(['x', 'R']), finds(async (p) => {
+      expect(p.patternData['CENTERS']!.pieces).toEqual([0, 1, 2, 3, 4, 5]);
+      return "R'";
+    }));
+    expect(found.kind).toBe('computer');
+  });
+  it('knows a solved puzzle however it is held, and whatever the twist of its centres', async () => {
+    const cube = (await kpuzzle('333')).defaultPattern();
+    expect(isSolved(cube.applyAlg('x y2'))).toBe(true);
+    expect(isSolved(cube.applyAlg("R L' F2 B2 R L' U R L' F2 B2 R L' D'"))).toBe(true); // twists centres only
+    expect(isSolved(cube.applyAlg('M'))).toBe(false);
+    expect(await solve(await kpuzzle('333'), fresh(['y']))).toMatchObject({ steps: [] });
+  });
+});
+
+describe('all 60 puzzles', () => {
+  it('have ids of their own, and the first ones keep theirs, which saved times use', () => {
+    const ids = PUZZLES.map((p) => p.id);
+    expect(ids).toHaveLength(60);
+    expect(new Set(ids).size).toBe(60);
+    expect(ids).toEqual(expect.arrayContaining(['333', '222', '444', '555', 'pyraminx', 'megaminx', 'skewb', 'square1']));
+    for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
+  });
+  it.each(PUZZLES.map((p) => [p.id, p] as const))('%s: every button turns it and back, and random turns retrace', async (_, type) => {
+    const k = await kpuzzleFor(type), solved = k.defaultPattern(), turns = turnsOf(type, k), half = halfTurns(turns, k);
+    expect(turns.main.length).toBeGreaterThan(0);
+    for (const step of Object.values(turns).flat()) {
+      expect(solved.applyAlg(step).isIdentical(solved), step).toBe(false);
+      expect(solved.applyAlg(step).applyAlg(invert(step, half)).isIdentical(solved), `${step} reversed`).toBe(true);
+    }
+    const s = fresh(steps(randomTurns(turns, half)), half), found = await solve(k, s);
+    expect(found.kind).toBe('retrace');
+    expect(solved.applyAlg([...applied(s), ...found.steps].join(' ')).isIdentical(solved)).toBe(true);
+  });
+});
+
+it('blocks a Square-1 slice through a corner, and allows every slice of a real scramble', async () => {
+  const solved = (await kpuzzle('square1')).defaultPattern();
+  const after = (alg: string) => canSlice(solved.applyAlg(alg));
+  expect(['', '(1, 0)', '(3, 0)', '(-2, 0)', '(0, -1)', '(0, 2)', '(1, 0) / (3, 0)'].map(after)).not.toContain(false);
+  expect(['(2, 0)', '(-1, 0)', '(0, 1)', '(0, -2)', '(1, 1)'].map(after)).not.toContain(true);
+  const all = steps(SCRAMBLES['square1']!);
+  all.forEach((step, i) => { if (step === '/') expect(after(all.slice(0, i).join(' ')), `slice ${i}`).toBe(true); });
+});

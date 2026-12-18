@@ -1,0 +1,28 @@
+{
+  "name": "cubecoach",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vitest run && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "e2e": "npm run build && node scripts/e2e.mjs",
+    "pictures": "vite build && node scripts/make-pictures.mjs"
+  },
+  "dependencies": {
+    "cubing": "^0.66.1",
+    "marked": "^18.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "jsdom": "^26.1.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7",
+    "ws": "^8.23.4"
+  }
+}

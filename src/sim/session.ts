@@ -1,0 +1,47 @@
+/** What happened to a simulated puzzle, as a list of steps that can be walked in both directions. */
+export interface Session {
+  scramble: string[];
+  /** Turns that undo themselves. */
+  half: ReadonlySet<string>;
+  moves: string[];
+  /** How many of `moves` are applied. */
+  pos: number;
+  /** Set while the list ends in a solution: where it starts, and how it was found. */
+  solution?: { from: number; kind: 'computer' | 'retrace' };
+}
+
+export const fresh = (scramble: string[] = [], half: ReadonlySet<string> = new Set()): Session => ({ scramble, half, moves: [], pos: 0 });
+
+/** Splits notation into steps. A Square-1 pair such as "(1, -2)" is one step. */
+export const steps = (alg: string): string[] => alg.match(/\([^)]*\)|\/|[^\s()/]+/g) ?? [];
+
+/** The step that undoes this one. */
+export function invert(step: string, half?: ReadonlySet<string>): string {
+  if (step === '/' || half?.has(step)) return step;
+  if (step.startsWith('(')) return step.replace(/-?\d+/g, (n) => String(-Number(n) || 0));
+  if (step.endsWith('++')) return step.slice(0, -2) + '--';
+  if (step.endsWith('--')) return step.slice(0, -2) + '++';
+  if (/\d[+-]$/.test(step)) return step.slice(0, -1) + (step.endsWith('+') ? '-' : '+'); // Clock
+  return step.endsWith("'") ? step.slice(0, -1) : step + "'";
+}
+
+/** A new turn. Steps after the current position are dropped, as undo does in an editor. */
+export const turn = (s: Session, step: string): Session =>
+  ({ scramble: s.scramble, half: s.half, moves: [...s.moves.slice(0, s.pos), step], pos: s.pos + 1 });
+
+export const goTo = (s: Session, pos: number): Session => ({ ...s, pos: Math.max(0, Math.min(s.moves.length, pos)) });
+
+/** Everything that leads to the current position. */
+export const applied = (s: Session): string[] => [...s.scramble, ...s.moves.slice(0, s.pos)];
+
+/** Undoes everything applied. Steps that cancel each other are left out. */
+export function retrace(s: Session): string[] {
+  const kept: string[] = [];
+  for (const step of applied(s)) {
+    if (kept.at(-1) === invert(step, s.half)) kept.pop(); else kept.push(step);
+  }
+  return kept.reverse().map((step) => invert(step, s.half));
+}
+
+export const withSolution = (s: Session, solution: string[], kind: 'computer' | 'retrace'): Session =>
+  ({ scramble: s.scramble, half: s.half, moves: [...s.moves.slice(0, s.pos), ...solution], pos: s.pos, solution: { from: s.pos, kind } });
