@@ -6,6 +6,7 @@ import { scrambler } from '../timer/scramble';
 import { formatSolve, formatTime, summarize, type Penalty } from '../timer/stats';
 import { unreadableWarning } from './backup';
 import { h } from './dom';
+import { someFull } from './fullscreen';
 
 const SHOWN = 5;
 
@@ -105,11 +106,14 @@ export function timerPanel(store: Store, { type, onStart, onShow, signal }: Time
     hint.textContent = t(hints[s.phase]);
   }
 
+  const calledOff = () => { if (state.phase !== 'idle') { send('cancel'); digits.textContent = formatTime(0); } };
+  addEventListener('full', calledOff, { signal });
   const usesKeys = (e: Event) => e.target instanceof Element && !!e.target.closest('input, select, textarea, button, a, summary');
   addEventListener('keydown', (e) => {
     if (state.phase === 'running') { e.preventDefault(); if (!e.repeat) send('press'); return; }
     if (state.phase === 'stopped') { e.preventDefault(); return; } // the stopping key is still down
-    if (e.key === 'Escape') { if (state.phase !== 'idle') { send('cancel'); digits.textContent = formatTime(0); } return; }
+    if (e.key === 'Escape') { calledOff(); return; }
+    if (someFull()) return; // the simulator covers the timer
     if (e.code !== 'Space' || (state.phase === 'idle' && usesKeys(e))) return;
     e.preventDefault(); // space would scroll the page
     if (!e.repeat) send('press');

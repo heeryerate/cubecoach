@@ -1,20 +1,41 @@
-import { t, type Key } from '../text';
+import type { KPattern } from 'cubing/kpuzzle';
+import { t } from '../text';
 import type { PuzzleType, Turns } from '../puzzles';
-import { kpuzzleFor } from '../sim/kpuzzle';
+import { loopoverArrows, LOOPOVER, solidOf, type Arrow, type Solid } from '../sim/drag';
+import { boxModel, boxSolid, canTurn } from '../sim/box';
+import { geometryFor, kpuzzleFor } from '../sim/kpuzzle';
+import { gearSolid } from '../sim/gear';
+import { rediSolid } from '../sim/redi';
 import { applied, fresh, goTo, invert, steps, turn, withSolution, type Session } from '../sim/session';
 import { solve, type Solver } from '../sim/solve';
-import { canSlice } from '../sim/square1';
+import { canTurnSlab, slabSolid } from '../sim/slabs';
+import { canSlice, square1Solid } from '../sim/square1';
+import { solveVoid, voidSolid } from '../sim/void';
 import { halfTurns, turnsOf } from '../sim/turns';
 import { scrambler } from '../timer/scramble';
 import { loadSearch } from '../timer/search';
+import { boxDrawing, drawOwn, gearDrawing, rediDrawing, slabDrawing, square1Drawing, voidDrawing, type Drawing } from './box-view';
+import { gridHold, holderOf, solidHold, turnByDragging, viewsOf } from './dragging';
 import { h } from './dom';
+import { fullScreenButton, stackViews } from './fullscreen';
+
+/** Puzzles of one kind that are drawn here, not by the library. */
+const OWN: Record<string, { drawing: Drawing; solid(pattern: KPattern): Solid }> = {
+  square1: { drawing: square1Drawing, solid: square1Solid }, 'redi-cube': { drawing: rediDrawing, solid: rediSolid },
+  'void-cube': { drawing: voidDrawing, solid: voidSolid }, 'gear-cube': { drawing: gearDrawing, solid: gearSolid },
+  'cubic-3x3x9': { drawing: slabDrawing, solid: slabSolid },
+};
 
 async function solverFor(puzzle: PuzzleType, session: Session): Promise<Solver | undefined> {
-  if (puzzle.solver === 'general') return { find: (_, stop) => search(puzzle.id, applied(session).join(' '), stop) };
+  if (puzzle.solver === 'general') {
+    const { box, keepsShape } = puzzle;
+    return { find: (_, stop) => search(puzzle.id, applied(session).join(' '), stop), possible: box && ((pattern, step) => canTurn(boxModel(box, keepsShape), pattern, step)) };
+  }
   if (!puzzle.solver) return undefined;
   const s = await loadSearch();
   const find = { 333: s.experimentalSolve3x3x3IgnoringCenters, 222: s.experimentalSolve2x2x2, pyraminx: s.solvePyraminx,
-    skewb: s.solveSkewb, megaminx: s.solveMegaminx }[puzzle.id];
+    skewb: s.solveSkewb, megaminx: s.solveMegaminx,
+    'void-cube': (p: KPattern) => solveVoid(p, s.experimentalSolve3x3x3IgnoringCenters) }[puzzle.id];
   return find && { find, centresHome: true };
 }
 
@@ -37,12 +58,13 @@ export interface Simulator {
   pause(): void;
 }
 
-/** A puzzle to turn, step through and solve. `signal` ends it when the user leaves the page. */
-export function simulator(puzzle: PuzzleType, signal: AbortSignal): Simulator {
+/** A puzzle to turn, step through and solve. `signal` ends it when the user leaves the page. `extra` is asked for one more control when the others appear. */
+export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () => HTMLElement): Simulator {
   let wanted: string | undefined; // asked for before the simulator was loaded
   const sim = { show: (scramble: string) => { wanted = scramble; }, pause: () => {} };
   const view = h('div', { class: 'view' + (puzzle.flat ? ' flat' : '') });
   const root = h('section', { class: 'simulator', 'aria-label': t('simulator') }, view);
+  root.append(fullScreenButton(root, signal));
   const load = () => {
     view.replaceChildren(h('p', {}, t('simLoading')));
     start().catch((e) => {
@@ -61,8 +83,16 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal): Simulator {
       ...(puzzle.model ? { puzzle: puzzle.model as any } : { experimentalPuzzleDescription: puzzle.shape as any }), controlPanel: 'none', background: 'none', hintFacelets: 'none', viewerLink: 'none',
       backView: puzzle.flat ? 'none' : 'side-by-side', visualization: puzzle.flat ? '2D' : 'PG3D',
       ...(puzzle.longitude === undefined ? {} : { cameraLongitude: puzzle.longitude }),
+      cameraLatitudeLimit: 90, // the library stops at 35, which hides the top and bottom
     });
     view.replaceChildren(player);
+    const drawing = puzzle.box ? boxDrawing(puzzle.box, !!puzzle.keepsShape) : OWN[puzzle.id]?.drawing;
+    if (drawing) {
+      drawOwn(player, drawing, signal).catch((e) => {
+        console.error(e);
+        if (!signal.aborted) view.replaceChildren(h('p', {}, t('simFailed')));
+      });
+    }
 
     const turns: Turns = turnsOf(puzzle, kpuzzle), half = halfTurns(turns, kpuzzle);
     let s: Session = fresh([], half);
@@ -115,11 +145,13 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal): Simulator {
     }
 
     const act = (f: () => void) => () => { stop(); busy = false; say(''); f(); draw(); };
-    function doTurn(step: string): void {
+    /** `drawn`: the same turn in the direction it should be seen to go, for half turns. */
+    function doTurn(step: string, drawn = step): void {
       if (step === '/' && !canSlice(kpuzzle.defaultPattern().applyAlg(applied(s).join(' ')))) { say(t('simBlocked')); return; }
+      if (puzzle.id === 'cubic-3x3x9' && !canTurnSlab(kpuzzle.defaultPattern().applyAlg(applied(s).join(' ')), step)) { say(t('simLocked')); return; } // only by a button
       const before = applied(s);
       s = turn(s, step);
-      picture(before, step);
+      picture(before, drawn);
     }
     async function doScramble(): Promise<void> {
       const mine = job;
@@ -154,16 +186,12 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal): Simulator {
     const shown = (step: string) => (reverse ? invert(step, half) : step);
 
     const turnButtons: [HTMLButtonElement, string][] = [];
-    const row = (list: string[]) => h('div', { class: 'turns' }, ...list.map((step) => {
-      const b = button(step, () => doTurn(shown(step)), { 'data-turn': step });
-      turnButtons.push([b, step]);
-      return b;
-    }));
-    const extra = (['wide', 'inner', 'whole'] as const).filter((g) => turns[g]?.length);
-    const label: Record<Exclude<keyof Turns, 'main'>, Key> = {
-      wide: puzzle.notation === 'megaminx' ? 'turnsScramble' : 'turnsWide',
-      inner: puzzle.id === 'pyraminx' ? 'turnsTips' : 'turnsInner', whole: 'turnsWhole' };
-    const reverseBox = h('input', { type: 'checkbox', id: 'reverse', onchange: () => { reverse = reverseBox.checked; draw(); } });
+    /** Buttons for every turn, where the puzzle cannot be dragged. */
+    function addButtons(): void {
+      const box = h('input', { type: 'checkbox', id: 'reverse', onchange: () => { reverse = box.checked; draw(); } });
+      for (const step of Object.values(turns).flat()) turnButtons.push([button(step, () => doTurn(shown(step)), { 'data-turn': step }), step]);
+      root.append(h('div', { class: 'turns' }, ...turnButtons.map(([b]) => b), h('label', { class: 'check' }, box, t('reverse'))));
+    }
 
     const prev = button(t('simPrev'), back, { id: 'prev' }), next = button(t('simNext'), () => forward(), { id: 'next' });
     const play = h('button', { type: 'button', id: 'play', onclick: () => {
@@ -212,14 +240,9 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal): Simulator {
     }
 
     root.append(
-      h('div', { class: 'bar' }, scrambleButton, solveButton, button(t('simReset'), () => { s = fresh([], half); picture([]); }, { id: 'reset' })),
+      h('div', { class: 'bar' }, scrambleButton, solveButton, button(t('simReset'), () => { s = fresh([], half); picture([]); }, { id: 'reset' }), extra?.()),
       h('div', { class: 'bar' }, prev, play, next, count, h('label', { class: 'speed' }, t('simSpeed'), ' ', speed)),
-      message, setup, list,
-      h('div', { class: 'pads' }, h('div', { class: 'bar' }, h('h2', {}, t('turns')), h('label', { class: 'check' }, reverseBox, t('reverse'))),
-        h('p', { class: 'notation' }, t(`notation_${puzzle.notation}`)),
-        row(turns.main),
-        extra.length > 0 && h('details', {}, h('summary', {}, t('moreTurns')),
-          ...extra.flatMap((g) => [h('h3', {}, t(label[g])), row(turns[g]!)]))));
+      message, setup, list);
     // The timer, listening first, claims every key while it runs.
     addEventListener('keydown', (e) => {
       if (busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -238,5 +261,51 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal): Simulator {
     draw();
     if (wanted !== undefined) sim.show(wanted);
     root.dataset.ready = '';
+    startDragging().catch((e) => { if (!signal.aborted) console.error(e); });
+
+    /** What there is to take hold of at any time. Only the puzzles drawn here change with the position. */
+    async function solidNow(): Promise<() => Solid> {
+      const { box, keepsShape } = puzzle;
+      if (!box && !OWN[puzzle.id]) {
+        const solid = await solidOf(await geometryFor(puzzle), kpuzzle, turns, half);
+        return () => solid;
+      }
+      const make = box ? (p: KPattern) => boxSolid(boxModel(box, keepsShape), p) : OWN[puzzle.id]!.solid;
+      let of: string | undefined, solid: Solid;
+      return () => {
+        const now = applied(s).join(' ');
+        if (now !== of) { of = now; solid = make(kpuzzle.defaultPattern().applyAlg(now)); }
+        return solid;
+      };
+    }
+    async function startDragging(): Promise<void> {
+      const actions = { free: () => !busy, hold: () => { stop(); draw(); }, turn: (a: Arrow) => act(() => doTurn(a.step, a.drawn))() };
+      if (puzzle.id === 'loopover') {
+        turnByDragging(view, gridHold(view, LOOPOVER, (square) => loopoverArrows(kpuzzle, square, turns)), actions, signal);
+        view.after(h('p', { class: 'drag-hint' }, t('simDragFlat')));
+      }
+      if (puzzle.flat) { if (puzzle.id !== 'loopover') addButtons(); return; }
+      view.append(h('span', { class: 'side-name' }, t('simFront')), h('span', { class: 'side-name back' }, t('simBack')));
+      const hint = h('p', { class: 'drag-hint' }, t('simDrag'));
+      view.after(hint);
+      const { orbitCoordinates, orbitCoordinatesRequest } = player.experimentalModel.twistySceneModel;
+      const home = await orbitCoordinates.get();
+      const reset = h('button', { type: 'button', class: 'reset-view', hidden: true,
+        onclick: () => orbitCoordinatesRequest.set({ latitude: home.latitude, longitude: home.longitude }) }, t('simResetView'));
+      view.append(reset);
+      const looked = (now: typeof home) => { reset.hidden = Math.hypot(now.latitude - home.latitude, now.longitude - home.longitude) < .5; };
+      orbitCoordinates.addFreshListener(looked);
+      signal.addEventListener('abort', () => orbitCoordinates.removeFreshListener(looked));
+      try {
+        const [views, solid] = await Promise.all([viewsOf(player, signal), solidNow()]);
+        if (signal.aborted) return;
+        const holder = holderOf(views);
+        if (holder) stackViews(root, view, holder, signal);
+        turnByDragging(view, solidHold(player, views, solid), actions, signal, views.map((v) => v.canvas));
+      } catch (e) { // the library may change: the puzzle can still be turned
+        if (!signal.aborted) { hint.remove(); addButtons(); }
+        throw e;
+      }
+    }
   }
 }

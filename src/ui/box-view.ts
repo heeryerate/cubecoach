@@ -1,0 +1,142 @@
+import type { KPattern } from 'cubing/kpuzzle';
+import type { Move } from 'cubing/alg';
+import type { TwistyPlayer } from 'cubing/twisty';
+import { boxModel, COLORS, corners, look, NOTHING, PLASTIC, type Size } from '../sim/box';
+import type { Vec } from '../sim/drag';
+import type { Motion } from '../sim/blocks';
+import { gearParts } from '../sim/gear';
+import { motionOf as rediMotion, rediSides } from '../sim/redi';
+import { motionOf as slabMotion, slabSides } from '../sim/slabs';
+import { motionOf, square1Sides } from '../sim/square1';
+import { motionOf as voidMotion, voidSides } from '../sim/void';
+
+/** What the player says on every frame: the position before the turns under way, and how far those are. */
+interface Position { pattern: KPattern; movesInProgress: { move: Move; direction: number; fraction: number }[] }
+
+const STICKER = .843; // of the width of a block, as the library draws its cubes
+const BARE = '#2c302f'; // plastic that comes into sight, a little lighter than the edges, so that single blocks can be told apart
+const EDGE = .027, LIFT = .0015; // Square-1, Redi Cube and Void Cube: how far stickers stay from the edges of a block, and above it
+
+/** One side to draw: its outline in black, and on it a sticker or bare plastic. Both anticlockwise seen from outside. */
+interface Side { outline: readonly Vec[]; sticker: readonly Vec[]; color: string; /** A point that sees all of the outline, where its first does not. */ middle?: Vec }
+/** A puzzle that the library cannot draw. Turns go by the library's name, without the amount; '' is none. */
+export interface Drawing {
+  /** The sides in sight, in groups that move alike during a turn. Of a group's motions the last is made first. Those that stay have none. */
+  parts(pattern: KPattern, turn: string): { sides: Side[]; motions: Motion[] }[];
+}
+/** What stays, and what makes the one motion. */
+const twoParts = (rest: Side[], turning: Side[], motion: Motion | undefined) => [{ sides: rest, motions: [] }, ...(motion ? [{ sides: turning, motions: [motion] }] : [])];
+
+export function boxDrawing(size: Size, keep: boolean): Drawing {
+  const model = boxModel(size, keep);
+  return {
+    parts(pattern, turn) {
+      const shown = look(model, pattern), motion = model.motions.get(turn);
+      const of = (moving: boolean): Side[] => {
+        const chosen = (cell: Vec) => !!motion?.moves(cell) === moving;
+        return model.places.flatMap((p, i) => {
+          const now = shown[i]!;
+          if (now === NOTHING || !chosen(p.cell)) return [];
+          if (p.beyond !== undefined && shown[p.beyond] !== NOTHING && chosen(model.places[p.beyond]!.cell)) return []; // against another block
+          return [{ outline: corners(model, p), sticker: corners(model, p, STICKER, .012), color: now === PLASTIC ? BARE : COLORS[now]! }];
+        });
+      };
+      const face = motion?.face;
+      return twoParts(of(false), of(true), face && { axis: [0, 1, 2].map((i) => (i === face.axis ? face.sign : 0)) as unknown as Vec, angle: Math.PI / 2 });
+    },
+  };
+}
+
+/** The outline moved inwards by the same distance everywhere, and raised a little. */
+function inset(outline: readonly Vec[], normal: Vec, by = EDGE): Vec[] {
+  const inwards = (a: Vec, b: Vec): Vec => { // across the line from a to b
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const, l = Math.hypot(...d);
+    return [(normal[1] * d[2] - normal[2] * d[1]) / l, (normal[2] * d[0] - normal[0] * d[2]) / l, (normal[0] * d[1] - normal[1] * d[0]) / l];
+  };
+  return outline.map((p, i) => {
+    const one = inwards(outline.at(i - 1)!, p), two = inwards(p, outline[(i + 1) % outline.length]!), both = 1 + one.reduce((n, o, k) => n + o * two[k]!, 0);
+    return p.map((n, k) => n + (one[k]! + two[k]!) * by / both + normal[k]! * LIFT) as unknown as Vec;
+  });
+}
+const colorOf = (shows: number) => (shows === PLASTIC ? BARE : COLORS[shows]!);
+
+/** For puzzles whose blocks are made as a list of sides. */
+const blocks = (sidesOf: typeof square1Sides, motion: (turn: string, pattern: KPattern) => Motion | undefined): Drawing => ({
+  parts(pattern, turn) {
+    const rest: Side[] = [], turning: Side[] = [];
+    for (const { outline, normal, shows, turns } of sidesOf(pattern)) {
+      (turns.includes(turn) ? turning : rest).push({ outline, sticker: inset(outline, normal), color: colorOf(shows) });
+    }
+    return twoParts(rest, turning, motion(turn, pattern));
+  },
+});
+export const square1Drawing = blocks(square1Sides, motionOf), rediDrawing = blocks(rediSides, rediMotion), voidDrawing = blocks(voidSides, voidMotion);
+export const slabDrawing: Drawing = {
+  parts(pattern, turn) {
+    const sides = slabSides(pattern, turn), of = (moving: boolean) => sides.filter((s) => s.turning === moving).map(({ outline, sticker, shows }): Side => ({ outline, sticker, color: colorOf(shows) }));
+    return twoParts(of(false), of(true), slabMotion(turn));
+  },
+};
+const FINE = .011; // the teeth of the Gear Cube are narrow
+export const gearDrawing: Drawing = {
+  parts: (pattern, turn) => gearParts(pattern, turn).map(({ sides, motions }) => ({ motions, sides: sides.map(({ outline, centre, normal, shows, middle, sticker }) =>
+    // The walls inside are so narrow that an even margin would go beyond their ends.
+    ({ outline, sticker: sticker ? inset(outline, normal, FINE) : outline.map((p) => p.map((n, k) => n + (centre[k]! - n) * .12 + normal[k]! * LIFT) as unknown as Vec), color: colorOf(shows), middle })) })),
+};
+
+/**
+ * Draws a puzzle inside the library's player, which itself can only recolour a fixed shape. The player keeps its two views, its
+ * camera and its clock: only the 3D object in its scene is replaced.
+ */
+export async function drawOwn(player: TwistyPlayer, drawing: Drawing, signal: AbortSignal): Promise<void> {
+  const [{ Mesh }, { BufferGeometry }, { BufferAttribute }, { MeshBasicMaterial }, { Vector3 }, { Quaternion }] = await Promise.all([
+    import('three/src/objects/Mesh.js'), import('three/src/core/BufferGeometry.js'), import('three/src/core/BufferAttribute.js'),
+    import('three/src/materials/MeshBasicMaterial.js'), import('three/src/math/Vector3.js'), import('three/src/math/Quaternion.js')]);
+  const scene = await player.experimentalCurrentThreeJSPuzzleObject() as any;
+  if (signal.aborted) return;
+  const material = new MeshBasicMaterial({ vertexColors: true });
+  const meshes: InstanceType<typeof Mesh>[] = [];
+  for (const old of scene.children) old.visible = false;
+  signal.addEventListener('abort', () => { for (const m of meshes) m.geometry.dispose(); material.dispose(); });
+
+  function fill(mesh: InstanceType<typeof Mesh>, sides: Side[]): void {
+    const points: number[] = [], colors: number[] = [];
+    const paint = (at: readonly Vec[], color: string, middle?: Vec) => {
+      const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+      const around = middle ? [middle, ...at, at[0]!] : at;
+      for (let i = 2; i < around.length; i++) for (const p of [around[0]!, around[i - 1]!, around[i]!]) { points.push(...p); colors.push(...rgb); }
+    };
+    for (const { outline, sticker, color, middle } of sides) {
+      paint(outline, '#000000', middle);
+      paint(sticker, color, middle && middle.map((n) => n * (1 + LIFT / Math.hypot(...middle))) as unknown as Vec);
+    }
+    mesh.geometry.dispose();
+    mesh.geometry = new BufferGeometry();
+    mesh.geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
+    mesh.geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
+    mesh.visible = points.length > 0;
+  }
+
+  let drawn: { pattern: KPattern; turn: string; motions: Motion[][] } | undefined;
+  const show = ({ pattern, movesInProgress: [now] }: Position) => {
+    const turn = now ? now.move.modified({ amount: 1 }).toString() : '';
+    if (!drawn || drawn.turn !== turn || !drawn.pattern.isIdentical(pattern)) {
+      const parts = drawing.parts(pattern, turn);
+      while (meshes.length < parts.length) {
+        const mesh = new Mesh(new BufferGeometry(), material);
+        meshes.push(mesh);
+        scene.add(mesh);
+      }
+      meshes.forEach((mesh, i) => fill(mesh, parts[i]?.sides ?? []));
+      drawn = { pattern, turn, motions: parts.map((p) => p.motions) };
+    }
+    const far = now ? scene.ease(now.fraction) * now.direction * now.move.amount : 0;
+    drawn.motions.forEach((motions, i) => {
+      const { quaternion } = meshes[i]!;
+      quaternion.identity();
+      for (const { axis, angle } of motions) quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(...axis), -far * angle));
+    });
+  };
+  scene.onPositionChange = (p: Position) => { show(p); scene.scheduleRenderCallback(); };
+  scene.onPositionChange(await player.experimentalModel.legacyPosition.get());
+}

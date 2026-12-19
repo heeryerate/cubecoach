@@ -2,30 +2,60 @@
 
 CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on hobbyplate.com at `/cubecoach/`.
 
-**Status (2026-12-18): 60 puzzles, each with simulator, timer and notes; no notes written yet. Live at hobbyplate.com/cubecoach/.**
+**Status (2026-12-18): 74 puzzles, each with simulator and timer. All of it is live at hobbyplate.com/cubecoach/.**
 
 ## First version
 1. **Timer**: time solves and keep a history, per puzzle type.
 2. **Collection**: a page for each puzzle (first planned for the user's own puzzles with photos; dropped, see below).
-3. **Solving notes**: the user's thoughts on how to solve puzzles.
+3. **Solving notes**: built, then removed at the user's request (see below).
 
 ## Decisions made by the user (2026-12-18)
 - The name is CubeCoach. It covers all twisty puzzles, not only cubes.
 - Simulator for every puzzle, with a second view from behind. Solve gives a computer solution where the library
-  finds one, otherwise it retraces the scramble and the user's moves, and says which. Offered but not chosen: teaching a
-  human method in stages, highlighting moved pieces, piece types, exploded view.
-- 60 puzzles in 7 groups. Real scrambles where cubing.js makes them, otherwise random turns, labelled so. It can draw 20
-  more, which the user had removed: 6x6 and larger cubes, Royal and Emperor Pyraminx and Tetraminx, Teraminx to Yottaminx.
-  Do not add them back. Times saved for 6x6 and 7x7 stay stored, unseen.
+  finds one, otherwise it retraces the scramble and the user's moves, and says which. The two views are labelled Front and Back.
+- Turning by dragging: pressing a block shows named arrows, and a drag along one makes that turn. A drag beside the puzzle turns
+  the view. Where turns point almost the same way there is one arrow, for the turn closest to the block. Of the flat puzzles
+  only Loopover can be dragged.
+- No "Turn it" section: the user finds the letters unnecessary. Only Clock, which cannot be dragged, keeps plain turn
+  buttons with Reverse and no explanation. The arrows keep their names. So the others have no wide or whole-puzzle turns.
+- Square-1 is a cube in space, made here from the user's photos, not the library's flat drawing. A drag always goes on to the next
+  place where `/` is possible (the user's wish; first it was one step of 30 degrees). The middle layer can be dragged too: `E`, 30 degrees each, the way
+  the bottom turns. The cut goes along with it. The slice is dragged only on the half that `/` turns.
+- Redi Cube is a cube in space too, made here from the user's photos: square corners, and edges that meet in the middle of each side.
+- Void Cube: a 3x3 without centres, asked for by the user. A turn of a middle layer can leave a position that no 3x3 solver can solve, so the solution then starts with `M`.
+- Gear Cube, asked for by the user, with its real mechanism: a side makes half turns only, the opposite side stays, the middle layer follows by a quarter, and its four edges
+  roll as gears and end 60 degrees further (jaapsch.net/puzzles/gearcube.htm; the 60 from a search result, checked by its 41472 positions). 20 teeth around a side to 6 on an edge is an
+  assumption: no source was found. Solve looks through all positions, so it finds the shortest way.
+- 3x3x9 Cube (`cubic-3x3x9`), asked for by the user with photos: nine thin layers, as high as wide, so always a cube. Not a box of `box.ts`, where blocks are cubes. Each place of a 3x3x3
+  holds three slabs. A whole third always makes quarter turns (capitals); one thin layer (small letters) only while all nine stacks of its third stand along its axis.
+  That is read from the user's photo of a scrambled one: no source was found. A scramble first mixes the thin layers, with half turns of the sides, then the thirds: plain random turns
+  lock the thin layers almost at once. Solve retraces.
+- No notes: the user had them removed, as nothing could be saved in them. Do not add them back unasked.
+- Offered but not chosen: teaching a human method in stages, highlighting moved pieces, piece types, exploded view.
+- Rectangular cubes: one program makes every a x b x c box, at most 7 each way (the user's limit: no 3x4x9). 11 are listed, and a size picker, which starts at 3x4x5,
+  opens any of the 77. The user had 1x1x3, 1x2x2, 1x2x3, 3x3x5 and 5x5x6 taken off the list: do not add them back. A box
+  does not keep its shape, which the user calls the important and fun part: a layer stops after a quarter turn if its sides are both odd or both
+  even (3x5 in a 3x4x5), otherwise only after a half turn. The user checked this on a real 3x4x5.
+- Which layers can turn depends on the position (`groupsNow`). Inside, a 3x4x5 is a 3x3x4, the core; the layers beyond it are caps, fixed to the block
+  behind them (jaapsch.net/puzzles/cube345.htm). A cap layer turns on its own only when it is full, otherwise together with the next layer: `Uw2`, not
+  `U2`. Blocks that stick out in front go along with the front layer. The user confirmed this on the 3x4x5: 9, 6 or 3 blocks on top
+  do not turn alone. For the other sizes it is an extension of the same construction; real ones may differ.
+- "Can change shape" is a checkbox under the simulator, on by default, shown only for the 47 sizes it matters to (`changesShape`). Off, layers that
+  are not square make half turns only. That mode is a puzzle type of its own (`3x4x5-box`), so its times are kept apart; the main page shows the
+  default mode's. A gold highlight of these cubes was removed: the user found it too outstanding.
+- The group `other` is called Square cubes and comes before the rectangular ones. Its id stays, as addresses use it. TriQuad and Melinda's 2x2x2x2 were removed at the user's wish: do not add them back unasked.
+- Every simulator can fill the screen (`src/ui/fullscreen.ts`), with its buttons; where the browser has no full screen for pages, it fills the window. The timer does not start meanwhile.
+- 74 puzzles in 8 groups. Real scrambles where cubing.js makes them, otherwise random turns, labelled so. It can draw 18
+  more, which the user had removed: 8x8 and larger cubes, Royal and Emperor Pyraminx and Tetraminx, Teraminx to Yottaminx.
+  Do not add them back.
 - No pages for the user's own puzzles and no export or import: the user found them not useful. So clearing the browser's
   data erases the times. Times saved for such pages (`c:<name>`) stay stored, unseen.
-- Each cube page ends with small pictures of its group, and Previous and Next through all 60.
+- Each cube page ends with small pictures of its group, and Previous and Next through all 74.
 - Casual timer: +2 and DNF by hand; the 15-second inspection is a setting, off at first.
 - English only (Chinese was built, then removed at the user's request).
 - "Coach" in the title is gold, as in ShotCoach. The title and the group tabs stay in sight on every page.
-- The collection is the main page. Each cube's page holds its simulator (left), timer and notes (right, or below on a
-  phone). No separate timer or notes pages. The main page shows the best time and number of notes per cube.
-- **Notes are files in the project** (Markdown), published with the site. No in-browser editor.
+- The collection is the main page. Each cube's page holds its simulator (left) and timer (right, or below on a
+  phone). No separate timer page. The main page shows the best time per cube.
 
 ## Constraints
 - Never invent the user's cubes, facts about them, or the user's opinions. Mark sample entries clearly as samples.
@@ -39,37 +69,53 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - Deploy: `vercel --prod --scope mo-hi-puppyhood` from this folder. The hub proxies to `cubecoach-ten.vercel.app`.
   Vercel runs the tests too. `engines` in `package.json` keeps it below Node 25, where jsdom's `localStorage` breaks.
 - `npm run dev`; `npm test`; `npm run build` (type check, tests, then Vite, so a photo with metadata stops the build).
-- `npm run e2e`: build, then drive it in headless Chrome under `/cubecoach/`, four browsers at once for the 60 pages.
+- `npm run e2e`: build, then drive it in headless Chrome under `/cubecoach/`, four browsers at once for the 74 pages.
   `SHOTS=<folder>` saves screenshots.
 - `npm run pictures`: redraws the puzzle pictures from the simulator (`-- <id> <id>` for some). Run `npm run build` afterwards.
 
 ## Structure
 Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
-- `src/puzzles.ts`: the one puzzle list, in page order. Solve history and notes refer to its ids, so never rename one.
+- `src/puzzles.ts`: the one puzzle list, in page order. The solve history refers to its ids, so never rename one.
 - `src/timer/`: `machine.ts` (pure state machine), `stats.ts`, `scramble.ts` (cubing.js). `src/store.ts`: history.
-- `src/sim/`: `kpuzzle.ts` (pieces and moves), `turns.ts` (turn buttons read from the puzzle, random turns), `session.ts`
+- `src/sim/`: `kpuzzle.ts` (pieces and moves), `box.ts` (the rectangular cubes: cells, some empty, and what their sides show), `turns.ts` (turns read from the puzzle, random turns), `session.ts`
   (steps and position), `solve.ts` (applies each solver answer and checks it before showing it), `solver.worker.ts` (the
-  general search, in a worker that is stopped at the time limit), `square1.ts` (blocked slices, which cubing.js does not check).
-- `src/ui/home.ts`: the main page. `src/ui/cube.ts`: a cube's page (`#/collection/<id>`): `simulator.ts`, `timer.ts`, notes
+  general search, in a worker that is stopped at the time limit), `drag.ts` (which turns move a sticker, and in which direction
+  on the screen; worked out from the puzzle's geometry, not per puzzle), `square1.ts` (the form of Square-1 in space, and blocked slices, which cubing.js does not check),
+  `redi.ts` and `void.ts` (the forms of Redi Cube and Void Cube, on what they share, `blocks.ts`), `gear.ts` (the whole Gear Cube: pieces, turns, form and search), `slabs.ts` (the 3x3x9 Cube: the same, and its scramble).
+- `src/ui/home.ts`: the main page. `src/ui/cube.ts`: a cube's page (`#/collection/<id>`): `simulator.ts`,
+  `dragging.ts` (pointer events and arrows), `box-view.ts` (draws the rectangular cubes, Square-1, Redi Cube, Void Cube, Gear Cube and 3x3x9 Cube with three.js), `timer.ts`
   and the strip of nearby puzzles. `src/ui/backup.ts`: only the warning about unreadable times.
 - Keys on a cube page: space is the timer's, left and right arrows the simulator's. The timer listens first and claims
   every key while it runs.
-- `src/content.ts` reads `content/`; `src/text.ts` holds the interface text; `src/ui/` the pages.
+- `src/text.ts` holds the interface text; `src/ui/` the pages.
 
-## Adding content
-- Note: `content/notes/<name>/` with `entry.json` (`puzzle`: a puzzle id, `sample`; both optional) and `note.md`,
-  beginning with `# Title`. Pictures: `![...](photos/01.webp)`, without metadata (a test checks).
-- A note without `puzzle` is listed on the main page.
-- Puzzle: an entry in `src/puzzles.ts`, then `npm run pictures -- <id>`.
+## Adding a puzzle
+- An entry in `src/puzzles.ts`, then `npm run pictures -- <id>`.
+- Another rectangular size on the main page: add it to the `boxType(...)` entries, in order of size. `puzzleById` makes the others on request.
+- Another kind that cubing.js cannot make (it only cuts regular solids): make a library entry as `src/sim/box.ts` does. `loaderOf` in
+  `kpuzzle.ts` puts it in the library's `puzzles` table, where the player finds it. Corners run anticlockwise seen from outside.
 
 ## Traps
+- A turn known only as a half turn (`R2` without `R`) needs `R2'` defined too: the library cannot reverse it.
+- Boxes in `SEARCHABLE` (`puzzles.ts`) get a computer solution: each gave 200 of 200 random positions. The other sizes tried missed
+  some (1x3x5 only the 59th, 2x3x3 the 118th), so they retrace. The library's search does not know that turns depend on the position, so
+  boxes that can lose their shape have their own, `src/sim/box-search.ts`. Boxes that keep their shape have a list of
+  their own (`SEARCHABLE_KEEPING`), measured the same way. 20 positions are too few to tell: measure 200, with nothing else running.
+- The library's player can only recolour a fixed shape. For a box it gets nothing to show, and `box-view.ts` replaces `onPositionChange` of the 3D
+  object in its scene. That may change with `cubing`.
 - **Scrambles break easily in the build only.** cubing.js's worker must not load the page's entry chunk; see
-  `vite.config.ts`. After touching it, Vite or `cubing`, run `npm run e2e`, which checks all 60 puzzles.
+  `vite.config.ts`. So load `cubing/*` with `await import()`, never at the top of a file the page starts with. After touching it, Vite or `cubing`, run `npm run e2e`, which checks all 74 puzzles.
 - cubing.js has fast solvers for 3x3, 2x2, Pyraminx, Skewb and Megaminx (about 160 steps) only. Its general search
   (`solver: 'general'`) passed 20 of 20 random positions on 8 small puzzles. It failed on Redi Cube, and timed out on the
   others, so those retrace. It can run without end: always stop its worker.
 - cubing.js lists scrambles for Loopover but refuses to make them, and then never answers. So it gets random turns.
-- Square-1, Redi Cube, Clock, Loopover, TriQuad and Melinda's are drawn flat.
+- Dragging reads the player's two cameras through `experimentalCurrentVantages`, which may change with `cubing`. If that fails, the
+  page shows turn buttons instead. A Megaminx centre only spins in place, so it has no arrows.
+- Square-1 has the model id `square1-solid`: the library always draws `square1` flat. Its wedges have nine orientations, for which the
+  library's sticker masks fail, so `square1.ts` brings its own. It also adds to the
+  library's pieces and turns: `HOLD` (which way the cut points), `E`, and `y`, by which `isSolved` knows it however the cut points.
+- Redi Cube has the model id `redi_cube-solid` for the same reason. Its shape is fixed, so only its colours follow the position.
+- Clock and Loopover are drawn flat.
 - On Radio Chop the library miscounts the unseen twist of the centres when the whole puzzle turns. Compare by look
   (`looksLike`), or the search for ways to hold it never ends.
 - `cubing` asks for Node 22, but only runs in the browser here. Its install warning on Node 20 is expected.

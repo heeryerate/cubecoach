@@ -21,7 +21,7 @@ const solvedNow = `(async () => {
   const same = (a) => k.definition.orbits.every(({ orbitName: o }) => a.patternData[o].pieces.every((p, i) =>
     p === home.patternData[o].pieces[i] && (o.startsWith('CENTERS') || a.patternData[o].orientation[i] === home.patternData[o].orientation[i])));
   const seen = [end];
-  for (const a of seen) for (const r of ['y', 'x', 'Uv', 'Rv']) { let n; try { n = a.applyMove(r); } catch { continue; } if (seen.length < 130 && !seen.some((s) => s.isIdentical(n))) seen.push(n); }
+  for (const a of seen) for (const r of ['y', 'x', 'z', 'Uv', 'Rv', 'Lv', 'Bv', 'x2', 'y2', 'z2']) { let n; try { n = a.applyMove(r); } catch { continue; } if (seen.length < 130 && !seen.some((s) => s.isIdentical(n))) seen.push(n); }
   return seen.some(same);
 })()`;
 
@@ -42,6 +42,35 @@ function driver(b) {
   const mouse = async (sel) => {
     const [x, y] = await b.evaluate(`(() => { const e = ${$(sel)}; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  };
+  // A move names the held button too: without it Chrome does not let the drag go on outside the element.
+  const press = (type, [x, y]) => b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  /** A place in the picture of the puzzle, in parts of its width and height. */
+  const spot = (x, y) => b.evaluate(`(() => { const v = ${$('.view')}; v.scrollIntoView({ block: 'nearest' }); const r = v.getBoundingClientRect(); return [r.x + r.width * ${x}, r.y + r.height * ${y}]; })()`);
+  const arrows = () => b.evaluate(`[...document.querySelectorAll('.arrows g')].map((g) => ({ step: g.dataset.step, x: +g.dataset.x, y: +g.dataset.y }))`);
+  /** Presses a block near a place, and gives the place and the arrows shown. */
+  const grab = async (x, y) => {
+    for (const [dx, dy] of [[0, 0], [.02, .04], [-.03, .05], [.04, -.05], [-.05, -.06], [.06, .09]]) {
+      const at = await spot(x + dx, y + dy);
+      await press('mousePressed', at);
+      const list = await arrows();
+      if (list.length) return { at, list };
+      await press('mouseReleased', at);
+    }
+    throw new Error('no arrows on any block');
+  };
+  const pull = async (at, a, far = 32) => {
+    for (const part of [.3, .6, 1]) await press('mouseMoved', [at[0] + a.x * far * part, at[1] + a.y * far * part]);
+  };
+  /** Makes this turn on the 3x3 by dragging. */
+  const make = async (step) => {
+    for (const [x, y] of [[.265, .535], [.11, .42]]) { // the green corners under the white side
+      const { at, list } = await grab(x, y), a = list.find((o) => o.step === step);
+      if (a) await pull(at, a);
+      await press('mouseReleased', at);
+      if (a) return;
+    }
+    throw new Error(`no arrow for ${step}`);
   };
   const solves = () => b.evaluate(`JSON.parse(localStorage.getItem('cubecoach:solves') ?? '{"solves":[]}').solves`);
   const noSideScroll = async (where) => assert.ok(await b.evaluate('document.documentElement.scrollWidth <= innerWidth'), `${where} scrolls sideways`);
@@ -88,10 +117,10 @@ function driver(b) {
     await b.send('Page.navigate', { url: site.url });
     await b.until($('.home'));
   };
-  return { b, text, click, phase, key, touch, size, go, mouse, solves, noSideScroll, shot, look, differ, still, settled, returnsTo, open };
+  return { b, text, click, phase, key, touch, size, go, mouse, solves, noSideScroll, shot, look, differ, still, settled, returnsTo, open, press, spot, arrows, grab, pull, make };
 }
 const main = driver(b);
-const { text, click, phase, key, touch, size, go, mouse, solves, noSideScroll, shot, settled } = main;
+const { text, click, phase, key, touch, size, go, mouse, solves, noSideScroll, shot, settled, still, press, spot, arrows, grab, pull, make, returnsTo } = main;
 
 async function spaceSolve(ms) {
   await key('keyDown'); await phase('ready'); await key('keyUp'); await phase('running');
@@ -104,7 +133,7 @@ try {
   await main.open();
   const line = (id) => `${$(`.types a[data-id="${id}"] .line`)}.textContent`;
   const ids = await b.evaluate(`[...document.querySelectorAll('.types a')].map((a) => a.dataset.id)`);
-  assert.equal(new Set(ids).size, 60);
+  assert.equal(new Set(ids).size, 74);
   assert.ok(await b.evaluate(`[...document.querySelectorAll('.types img')].some((i) => !i.complete)`), 'pictures far below should wait');
   await b.evaluate(`document.querySelectorAll('.types img').forEach((i) => { i.loading = 'eager'; })`);
   await b.until(`[...document.querySelectorAll('.types img')].every((i) => i.complete && i.naturalWidth > 0)`);
@@ -116,48 +145,93 @@ try {
   const tab = `${$('.groups [aria-current]')}?.textContent`;
   const groupAtTop = (g) => `(() => { const gap = ${$(`[data-group=${g}]`)}.getBoundingClientRect().top - ${$('.groups')}.getBoundingClientRect().bottom; return gap >= 0 && gap < 40; })()`;
   await b.until(`${tab} === 'Standard cubes'`);
-  for (const [n, g, name] of [[7, 'others', 'Others'], [5, 'octahedra', 'Octahedra'], [1, 'cubes', 'Standard cubes'], [4, 'dodecahedra', 'Dodecahedra']]) {
+  for (const [n, g, name] of [[8, 'others', 'Others'], [6, 'octahedra', 'Octahedra'], [1, 'cubes', 'Standard cubes'], [3, 'boxes', 'Rectangular cubes'], [2, 'other', 'Square cubes'], [5, 'dodecahedra', 'Dodecahedra']]) {
     await click(`.groups a:nth-child(${n})`);
     await b.until(`${tab} === '${name}' && ${tabsInSight} && ${groupAtTop(g)}`, 5000);
   }
   await go('collection/fto');
   await b.until(`${tab} === 'Octahedra'`);
-  await b.evaluate('scrollTo(0, 99999)');
-  await b.until(`scrollY > 0 && ${tabsInSight}`);
-  await click('.groups a:nth-child(3)');
+  await b.until(`(scrollTo(0, 99999), scrollY > 0) && ${tabsInSight}`); // the page grows when the simulator arrives
+  await click('.groups a:nth-child(4)');
   await b.until(`(${on('group/pyramids')}) && ${tab} === 'Pyramids' && ${groupAtTop('pyramids')}`, 5000);
   await b.send('Page.reload');
   await b.until(`(${on('group/pyramids')}) && ${tab} === 'Pyramids' && ${groupAtTop('pyramids')}`, 5000);
   await shot('home-pyramids');
   assert.equal(await b.evaluate(`!!${$('#lang')} || /[\\u4e00-\\u9fff]/.test(document.body.innerText)`), false, 'English only');
   await go('');
-  done('the main page: 60 puzzles with pictures, in groups');
+  done('the main page: 74 puzzles with pictures, in groups');
 
   // A scramble of the right kind for each puzzle: the notation and length must fit that puzzle only.
   const N = (moves) => new RegExp(`^(${moves})(2|')?( (${moves})(2|')?)*$`);
   const kinds = {
-    333: [N('[URFDLB]'), 15, 25], 222: [N('[URFDLB]'), 8, 14], 444: [N('[URFDLB]|[URF]w'), 35, 60], 555: [N('[URFDLB]w?'), 60, 60],
+    333: [N('[URFDLB]'), 15, 25], 'void-cube': [N('[URFDLB]'), 15, 25], 222: [N('[URFDLB]'), 8, 14], 444: [N('[URFDLB]|[URF]w'), 35, 60], 555: [N('[URFDLB]w?'), 60, 60],
+    666: [N('[URFDLB]w?|3[URFDLB]w'), 80, 80], 777: [N('[URFDLB]w?|3[URFDLB]w'), 100, 100],
     pyraminx: [/^[URLB]'?( [URLB]'?)*( [urlb]'?)*$/, 8, 16], megaminx: [/^((R|D)(\+\+|--)\s)+[^]*U'?$/, 77, 77],
     skewb: [/^[URLB]'?( [URLB]'?)*$/, 8, 13], square1: [/^\(-?\d, ?-?\d\)[^]*\//, 10, 60],
+    '1x1x3': [N('[UDE]'), 4, 4], 'cubic-3x3x9': [N('[2-5]?[ud]|[URFDLBMES]'), 60, 60],
   };
-  const computer = ['333', '222', 'pyraminx', 'megaminx', 'skewb', 'tetraminx', 'pyramorphix', 'master-pyramorphix', 'mastermorphix',
-    'jings-pyraminx', 'dino-cube', 'skewb-diamond', 'baby-fto'];
-  const official = [...Object.keys(kinds), 'clock', 'fto', 'baby-fto', 'kilominx', 'master-tetraminx', 'redi-cube'];
+  const computer = ['333', 'gear-cube', 'void-cube', '222', 'pyraminx', 'megaminx', 'skewb', 'tetraminx', 'pyramorphix', 'master-pyramorphix', 'mastermorphix',
+    'jings-pyraminx', 'dino-cube', 'skewb-diamond', 'baby-fto', '1x1x3', '1x2x2', '1x2x3', '1x3x3', '2x2x3', '1x4x6'];
+  const official = [...Object.keys(kinds).filter((id) => id !== '1x1x3' && id !== 'cubic-3x3x9'), 'clock', 'fto', 'baby-fto', 'kilominx', 'master-tetraminx', 'redi-cube'];
+  const flat = ['clock', 'loopover'];
   // Every cube page: a fitting scramble, and a simulator that draws, turns, scrambles and really solves.
-  async function cubePage({ b, text, click, size, go, noSideScroll, shot, still, settled, returnsTo }, id) {
+  async function cubePage({ b, text, click, size, go, noSideScroll, shot, still, settled, returnsTo, press, spot, arrows, grab, pull }, id) {
     await go(`collection/${id}`, `${scrambleReady} && ${player}`);
     const timed = (await text('#scramble')).trim();
     const [pattern, min, max] = kinds[id] ?? [/./, 2, 400], length = timed.split(/\s+/).length;
     assert.match(timed, pattern, id);
     assert.ok(length >= min && length <= max, `${id}: ${length} moves`);
     assert.equal(await b.evaluate(`document.querySelector('.timer').textContent.includes('Random turns')`), !official.includes(id), id);
-    for (const width of [800, 1200]) { await size(width, 850); await noSideScroll(`${id} at ${width}`); }
+    for (const width of flat.includes(id) ? [390, 800, 1200] : [800, 1200]) { await size(width, 850); await noSideScroll(`${id} at ${width}`); }
+    const solid = !flat.includes(id), turnable = solid || id === 'loopover';
+    if (turnable) await b.until($('.view.turnable'));
+    assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.side-name')].map((x) => x.textContent)`), solid ? ['Front', 'Back'] : [], id);
     const start = await settled(undefined, 8); // the two views can appear one after the other
-    await click('.turns button'); await still();
-    await settled(start); // the turn shows
-    assert.equal(await text('#count'), 'Step 1 of 1');
-    await click('#prev'); await still();
-    await returnsTo(start, `${id}: a step back must restore the picture`);
+    assert.equal(await b.evaluate(`!!${$('#notes')} || /Notes|Turn it|More turns/.test(${$('main')}.innerText)`), false, id);
+    assert.equal(await b.evaluate(`!!${$('.turns')}`), !turnable, `${id}: buttons only where dragging is not possible`);
+    if (id === '1x1x3') { // its top only spins in place: neither a press nor the player's own handling may turn it
+      const at = await spot(.254, .2);
+      await press('mousePressed', at);
+      assert.equal((await arrows()).length, 0, 'no arrows on the top');
+      await press('mouseReleased', at); await still();
+      await returnsTo(start, 'pressing the top must change nothing');
+    }
+    if (turnable) { // a drag on a block makes the turn named on the arrow
+      const { at, list } = await grab(solid ? .25 : .5, .6), a = list[id.length % list.length];
+      await pull(at, a);
+      assert.equal((await arrows()).length, 0, `${id}: the arrows go when the turn is made`);
+      await press('mouseReleased', at); await still();
+      assert.equal(await text('#count'), 'Step 1 of 1', id);
+      assert.equal(await text('#moves button'), a.step, id);
+      await settled(start);
+      await click('#prev'); await still();
+      await returnsTo(start, `${id}: a step back must undo the dragged turn`);
+    } else { // buttons, which go both ways
+      const at = await spot(.3, .5);
+      await press('mousePressed', at); await pull(at, { x: 1, y: 0 }); await press('mouseReleased', at);
+      assert.equal(await text('#count'), 'No moves yet', `${id} cannot be dragged`);
+      await click('.turns button'); await still();
+      await settled(start); // the turn shows
+      assert.equal(await text('#count'), 'Step 1 of 1');
+      await click('#prev'); await still();
+      await returnsTo(start, `${id}: a step back must restore the picture`);
+      await click('#next'); await still();
+      await click('#reverse'); await click('.turns button'); await still();
+      assert.equal(await text('#count'), 'Step 2 of 2');
+      await returnsTo(start, `${id}: Reverse must undo the turn`);
+      await click('#reverse');
+    }
+    if (solid) { // a drag beside it turns the view
+      const at = await spot(.01, .97);
+      await press('mousePressed', at); await pull(at, { x: .8, y: -.6 }, 60);
+      assert.equal((await arrows()).length, 0, id);
+      await press('mouseReleased', at);
+      await settled(start, 4);
+      assert.equal(await text('#count'), 'Step 0 of 1', `${id}: turning the view is not a step`);
+      assert.equal(await b.evaluate(`${$('.reset-view')}.hidden`), false, id);
+      await click('.reset-view');
+      await returnsTo(start, `${id}: Reset view`);
+    }
     await click('#show-in-sim');
     assert.equal((await text('.setup')).replace(/^[^:]*: /, '').replace(/\s+/g, ' '), timed.replace(/\s+/g, ' '), `${id}: the timer's scramble`);
     await click('#scramble-sim');
@@ -165,22 +239,24 @@ try {
     assert.equal((await text('.setup')).startsWith('Random turns:'), !official.includes(id), id);
     await settled(start);
     assert.equal(await b.evaluate(solvedNow), false, id);
-    const own = () => b.evaluate(`document.querySelectorAll('.turns button')[1].click()`);
+    const own = async () => {
+      if (!turnable) { await b.evaluate(`document.querySelectorAll('.turns button')[1].click()`); return; }
+      const { at, list } = await grab(solid ? .25 : .5, .6);
+      await pull(at, list[0]); await press('mouseReleased', at);
+    };
     if (id !== 'square1') await own(); // and a turn of one's own
     if (await b.evaluate(solvedNow)) await own(); // which solves Pyramorphix one time in twelve
     await click('#solve');
     await b.until($('#solution-kind'), 30000);
     assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), computer.includes(id) ? 'computer' : 'retrace', id);
-    if (['333', 'square1', 'megaminx', 'clock', 'starminx-combo'].includes(id)) { await settled(start); await shot('sim-' + id); }
+    if (['333', 'square1', 'redi-cube', 'void-cube', 'gear-cube', 'cubic-3x3x9', 'megaminx', 'clock', 'starminx-combo', '1x1x3', '2x3x3', '3x4x5', '4x5x7'].includes(id)) { await settled(start); await shot('sim-' + id); }
     const n = await b.evaluate(`document.querySelectorAll('#moves button').length`);
     if (n > 1) await b.evaluate(`[...document.querySelectorAll('#moves button')].at(-2).click()`); // jump near the end
     await click('#next'); await still();
     assert.equal(await text('#count'), `Step ${n} of ${n}`);
     assert.equal(await b.evaluate(solvedNow), true, `${id} is not solved at the end`);
-    await b.evaluate(`document.querySelectorAll('.simulator details').forEach((d) => { d.open = true; })`);
-    await noSideScroll(`${id}, all turns`);
   }
-  const todo = [...ids], failed = [];
+  const todo = [...ids, '1x1x3', '1x2x3', '1x4x6', '2x5x5', '4x5x7'], failed = []; // the last five are not listed, but have a page
   await Promise.all(Array.from({ length: 4 }, async (_, i) => {
     const d = i === 0 ? main : driver(await openBrowser());
     try {
@@ -192,7 +268,7 @@ try {
     } finally { if (i > 0) await d.b.close(); }
   }));
   assert.deepEqual(failed, []);
-  done('60 cube pages: scramble, turn, step back, show the scramble, solve');
+  done('74 cube pages: scramble, turn, step back, show the scramble, solve');
 
   // The way round without the main page.
   const strip = () => b.evaluate(`[...document.querySelectorAll('.strip a')].map((a) => a.dataset.id)`);
@@ -207,6 +283,102 @@ try {
     at = (await b.evaluate(`${$('main')}.dataset.page`)).split('/')[1];
   }
   assert.deepEqual([...seen].sort(), [...ids].sort());
+  // A box that is not listed: the picker leads to it, and it stands between its listed neighbours.
+  const pick = async (...sides) => {
+    await go('group/boxes');
+    await b.evaluate(`document.querySelectorAll('.sizes select').forEach((s, i) => { s.value = ${JSON.stringify(sides)}[i]; s.dispatchEvent(new Event('change')); })`);
+  };
+  await go('group/boxes');
+  assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.sizes select')].map((s) => s.value)`), ['3', '4', '5']);
+  await pick('1', '1', '1');
+  assert.equal(await b.evaluate(`${$('.sizes button')}.disabled`), true, 'a single block cannot be opened');
+  await shot('boxes');
+  for (const [sides, id, before, after] of [[['4', '3', '3'], '3x3x4', '2x4x6', '3x3x7'], [['3', '3', '3'], '333', '222', '444'],
+    [['5', '2', '5'], '2x5x5', '2x4x6', '3x3x4'], [['7', '7', '6'], '6x7x7', '4x4x5', 'pyraminx'], [['2', '1', '1'], '1x1x2', '2x2-dino-little-chop', '1x3x3']]) {
+    await pick(...sides);
+    await click('.sizes button');
+    await b.until(on(`collection/${id}`));
+    assert.deepEqual(await b.evaluate(`['#previous-puzzle', '#next-puzzle'].map((s) => document.querySelector(s).hash.split('/').at(-1))`), [before, after], id);
+  }
+  // A box changes its shape: the two turns in the photos of the real 3x4x5, made by dragging.
+  await go('collection/3x4x5', player);
+  await b.until($('.view.turnable'));
+  const box = await settled(undefined, 8), shapes = [box];
+  for (const [x, y, step] of [[.287, .5, 'R'], [.124, .34, 'Uw2']]) {
+    const { at, list } = await grab(x, y), a = list.find((o) => o.step === step);
+    assert.ok(a, `${step} is not among ${list.map((o) => o.step)}`);
+    if (step === 'Uw2') assert.ok(!list.some((o) => /^2?U2/.test(o.step)), 'a top layer that is not full does not turn on its own');
+    await pull(at, a); await press('mouseReleased', at); await still();
+    shapes.push(await settled(shapes.at(-1)));
+  }
+  assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('#moves button')].map((m) => m.textContent)`), ['R', 'Uw2']);
+  await shot('photo-shape');
+  { // the bare top of a block that sticks out can be held, and what is offered are turns that take it along
+    const at = await spot(.272, .622);
+    await press('mousePressed', at);
+    const offered = (await arrows()).map((a) => a.step.replace("'", ''));
+    assert.ok(offered.includes('R') && offered.includes('F2'), `a block out in front goes with the right and the front layer, not ${offered}`);
+    await press('mouseReleased', at);
+  }
+  for (let i = 0; i < 2; i++) { await click('#prev'); await still(); }
+  await returnsTo(box, 'two steps back must give the box again');
+  // Or it keeps its shape, if the user wants that.
+  const choice = $('#break-shape'), ready = `${scrambleReady} && ${$('.view.turnable')}`, rowCount = () => b.evaluate(`document.querySelectorAll('.history li').length`);
+  const scrambleNow = async () => (await text('#scramble')).trim().split(/\s+/);
+  const sideTurns = async () => { // what the right layer offers, held at the front
+    const { at, list } = await grab(.287, .5);
+    await press('mouseReleased', at);
+    return list.map((a) => a.step.replace("'", '')).filter((m) => m.startsWith('R'));
+  };
+  await b.until(ready);
+  assert.equal(await b.evaluate(`${choice}.checked`), true, 'on by default');
+  assert.ok((await sideTurns()).every((m) => m === 'R'));
+  await spaceSolve(150);
+  assert.equal(await rowCount(), 1);
+  await shot('shape-on');
+  await b.evaluate(`${choice}.focus()`);
+  await key('keyDown'); await key('keyUp'); // by keyboard, which keeps its place
+  await b.until(`${choice} && !${choice}.checked && ${ready} && document.activeElement === ${choice}`);
+  await settled(undefined, 4);
+  assert.ok((await scrambleNow()).every((m) => /^\d?[A-Z]2'?$/.test(m)), 'half turns only');
+  assert.ok((await sideTurns()).every((m) => m === 'R2'));
+  assert.equal(await rowCount(), 0, 'its times are its own');
+  await click('#scramble-sim');
+  await b.until(`!${$('#solve')}.disabled && !${$('.setup')}.hidden`);
+  await settled(box);
+  await click('#solve');
+  await b.until($('#solution-kind'), 30000);
+  assert.equal(await b.evaluate(solvedNow), false);
+  await b.evaluate(`[...document.querySelectorAll('#moves button')].at(-1).click()`);
+  assert.equal(await b.evaluate(solvedNow), true);
+  await shot('shape-off');
+  await size(390, 850, true);
+  await noSideScroll('a box with its choice, on a phone');
+  await shot('shape-phone');
+  await size(1200, 850);
+  await b.send('Page.reload');
+  await b.until(`${choice} && !${choice}.checked && ${ready}`, 60000);
+  // A small one, which the computer solves in this mode too.
+  await go('collection/1x3x3', `${choice} && !${choice}.checked && ${ready}`);
+  await click('#scramble-sim');
+  await b.until(`!${$('#solve')}.disabled && !${$('.setup')}.hidden`);
+  await click('#solve');
+  await b.until($('#solution-kind'), 30000);
+  assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), 'computer');
+  for (const id of ['3x3x4', '333']) { await go(`collection/${id}`, ready); assert.equal(await b.evaluate(`!!${choice}`), false, `${id} has nothing to choose`); }
+  await go('collection/3x4x5', `${choice} && ${ready}`);
+  await click('#break-shape');
+  await b.until(`${choice}?.checked && ${ready}`);
+  assert.ok((await sideTurns()).every((m) => m === 'R'));
+  assert.equal(await rowCount(), 1, 'and the first time is there again');
+  await click('.history .remove');
+  assert.equal(await rowCount(), 0);
+  for (const id of ['3x4x9', '1x1x1', '4x3x3', '3x4x5-box']) {
+    await go(`collection/${id}`);
+    assert.ok((await text('main')).includes('There is no page here'), id);
+  }
+  done('the size picker, a box that changes its shape or keeps it, boxes that are not listed, and no box beyond 7');
+
   await go('collection/dino-cube');
   const group = await strip();
   assert.ok(group.includes('skewb') && !group.includes('333'));
@@ -214,7 +386,7 @@ try {
   await b.until(on(`collection/${ids[ids.indexOf('dino-cube') - 1]}`));
   await click('.strip a[data-id="skewb"]');
   await b.until(`(${on('collection/skewb')}) && scrollY === 0`);
-  done('the strip of nearby puzzles, and Next through all 60');
+  done('the strip of nearby puzzles, and Next through all 74');
 
   // A search that never ends must hold up neither the scrambles nor the answer.
   await go('collection/dino-cube', player);
@@ -303,7 +475,8 @@ try {
 
   // Space belongs to the timer and arrows to the simulator, also right after a click in the simulator.
   const steps = () => text('#count');
-  for (const i of [1, 3, 4]) await mouse(`.turns button:nth-child(${i})`);
+  for (const step of ['U', 'L', 'R']) await make(step);
+  await mouse('#prev'); await mouse('#next');
   assert.equal(await steps(), 'Step 3 of 3');
   await key('keyDown', 'ArrowLeft', 'ArrowLeft'); await key('keyUp', 'ArrowLeft', 'ArrowLeft');
   assert.equal(await steps(), 'Step 2 of 3');
@@ -324,7 +497,7 @@ try {
 
   await b.evaluate(`{ const s = ${$('#speed')}; s.value = '0.5'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
   await click('#reset');
-  for (const i of [0, 2, 3]) await b.evaluate(`document.querySelectorAll('.turns button')[${i}].click()`);
+  for (const step of ['U', 'L', 'R']) await make(step);
   await click('#moves li:first-child button');
   await click('#play');
   assert.equal(await text('#play'), 'Pause');
@@ -335,18 +508,216 @@ try {
   assert.equal(await steps(), 'Step 1 of 3');
   await click('#play');
   await b.until(`${$('#count')}.textContent === 'Step 3 of 3' && ${$('#play')}.textContent === 'Play'`);
-  await click('#prev'); await click('#reverse');
-  await click('.turns button');
+  await click('#prev');
+  await make("U'");
   assert.equal(await b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => x.textContent).join(' ')`), "U L U'");
-  done('play, pause by the timer, a new turn from the middle, and reverse');
+  done('play, pause by the timer, and a new turn from the middle');
 
-  await go('collection/square1', player);
-  await b.evaluate(`document.querySelectorAll('.turns button')[1].click()`);
-  await b.evaluate(`document.querySelectorAll('.turns button')[2].click()`);
-  assert.match(await text('.simulator .message'), /corner/);
-  assert.equal(await steps(), 'Step 1 of 1');
+  // Dragging in detail, on the 3x3: in both views, also after looking around.
+  const list = () => b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => x.textContent).join(' ')`);
+  await click('#reset'); await b.until($('.view.turnable'));
+  await spot(0, 0); // all of it in sight
+  const home = await settled();
+  const fourWays = async (x, y, names) => {
+    await click('#reset');
+    for (let i = 0; i < 4; i++) {
+      const g = await grab(x, y);
+      assert.deepEqual(g.list.map((a) => a.step).sort(), [...names].sort());
+      await pull(g.at, g.list[i]); await press('mouseReleased', g.at);
+      assert.equal((await list()).split(' ').at(-1), g.list[i].step);
+    }
+    assert.equal(await steps(), 'Step 4 of 4');
+  };
+  await fourWays(.265, .535, ['U', "U'", 'R', "R'"]); // the green corner next to white and red
+  await fourWays(.62, .27, ['U', "U'", 'R', "R'"]); // blue seen from behind: red is on its left
+  await click('#reset');
+  let place = await spot(.01, .97);
+  await press('mousePressed', place); await pull(place, { x: 0, y: 1 }, 90); await press('mouseReleased', place);
+  await settled(home, 4);
+  assert.equal(await b.evaluate(`${$('.reset-view')}.hidden`), false, 'a drag that ends outside the view must turn it');
+  const g = await grab(.25, .5);
+  await shot('looked-around');
+  await pull(g.at, g.list[0]); await press('mouseReleased', g.at);
+  assert.equal(await list(), g.list[0].step);
+  await click('.reset-view'); await click('#reset');
+  await returnsTo(home, 'the first view');
+  // Too short, between two arrows, called off with Escape: no turn.
+  for (const how of ['short', 'between', 'escape']) {
+    const { at, list: [a, , c] } = await grab(.265, .535);
+    if (how === 'escape') { await key('keyDown', 'Escape', 'Escape'); await key('keyUp', 'Escape', 'Escape'); assert.equal((await arrows()).length, 0); }
+    await pull(at, how === 'between' ? { x: (a.x + c.x) / Math.hypot(a.x + c.x, a.y + c.y), y: (a.y + c.y) / Math.hypot(a.x + c.x, a.y + c.y) } : a, how === 'short' ? 15 : 40);
+    await press('mouseReleased', at);
+    assert.equal(await steps(), 'No moves yet', how);
+    assert.equal((await arrows()).length, 0, how);
+  }
+  // While playing, taking hold of a block pauses. Afterwards space is still the timer's.
+  await b.evaluate(`{ const s = ${$('#speed')}; s.value = '0.5'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  for (const step of ['U', 'L', 'R']) await make(step);
+  await click('#moves li:first-child button'); await click('#play');
+  const held = await grab(.265, .535);
+  assert.equal(await text('#play'), 'Play');
+  const kept = Number((await steps()).split(' ')[1]);
+  await pull(held.at, held.list[0]); await press('mouseReleased', held.at);
+  assert.equal(await steps(), `Step ${kept + 1} of ${kept + 1}`);
+  const count = (await solves()).length;
+  await spaceSolve(100);
+  assert.equal((await solves()).length, count + 1);
+  assert.equal(await steps(), `Step ${kept + 1} of ${kept + 1}`);
+  await b.evaluate(`{ const s = ${$('#speed')}; s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  // With a finger, on a phone.
+  await size(390, 800, true);
+  await b.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await click('#reset');
+  await wait(300); // the drawing takes its new size
+  place = await spot(.265, .55);
+  const from = await b.evaluate('scrollY');
+  await touch('touchStart', ...place);
+  const up = (await arrows()).find((a) => a.step === 'R');
+  assert.ok(up, 'arrows under a finger');
+  await touch('touchMove', place[0] + up.x * 15, place[1] + up.y * 15);
+  await shot('phone-drag');
+  await touch('touchMove', place[0] + up.x * 40, place[1] + up.y * 40);
+  await touch('touchEnd');
+  assert.equal(await list(), 'R');
+  assert.equal(await b.evaluate('scrollY'), from, 'the page must not scroll along');
+  assert.equal((await solves()).length, count + 1);
+  await b.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await size(1200, 850);
+  // Loopover slides the way it is dragged.
+  await go('collection/loopover', $('.view.turnable'));
+  for (let i = 0; i < 4; i++) {
+    const g = await grab(.5, .5);
+    assert.equal(g.list.length, 4);
+    await pull(g.at, g.list[i]); await press('mouseReleased', g.at);
+  }
+  assert.equal(await list(), "3U 3U' 3R 3R'");
+  done('turning by dragging: both views, looking around, calling off, playback, a finger, Loopover');
+
+  await go('collection/square1', $('.view.turnable'));
+  const turnLike = async (like) => { // turns it by the first block that has such an arrow, and gives the turn
+    for (const y of [.3, .4, .5, .6, .7]) for (const x of [.15, .2, .25, .3, .35]) {
+      const at = await spot(x, y);
+      await press('mousePressed', at);
+      const a = (await arrows()).find((o) => like.test(o.step));
+      if (a) await pull(at, a);
+      await press('mouseReleased', at);
+      if (a) { await still(); return a.step; }
+    }
+    throw new Error(`no arrow like ${like}`);
+  };
+  const square = await settled(undefined, 8), made = [];
+  for (const like of [/^\//, /^\(-?[1-9]/, /^\//, /^E/, /^\//, /^\(0/, /^\//]) { // a slice is possible after every turn
+    made.push(await turnLike(like));
+    assert.equal(await text('.simulator .message'), '', made.join(' '));
+    if (made.length === 5) await shot('square1-middle');
+  }
+  assert.equal(await list(), made.join(' '));
+  for (const _ of made) { await click('#prev'); await still(); }
+  await returnsTo(square, 'stepping back must undo every turn');
+  for (let i = 0; i < 5; i++) { // scrambles end where a slice is possible
+    const before = await text('.setup');
+    await click('#scramble-sim');
+    await b.until(`!${$('#solve')}.disabled && ${$('.setup')}.textContent !== ${JSON.stringify(before)}`, 60000);
+    await turnLike(/^\//);
+    assert.equal(await steps(), 'Step 1 of 1', await text('.setup'));
+  }
   assert.equal(await b.evaluate(`document.querySelectorAll('.history li').length`), 0, 'times of another cube');
-  done('a blocked Square-1 slice, and no times from another cube');
+  done('Square-1: the middle turns, a slice after every drag, and no times from another cube');
+
+  // Full screen: the browser's own, and filling the window where there is none.
+  const isFull = $('.simulator.full'), sizeOf = (sel) => b.evaluate(`(() => { const r = ${$(sel)}.getBoundingClientRect(); return [r.width, r.height]; })()`);
+  const angle = () => b.evaluate(`${player}.experimentalModel.twistySceneModel.orbitCoordinates.get().then((o) => [Math.round(o.latitude), Math.round(o.longitude)])`);
+  await go('collection/333', `${scrambleReady} && ${$('.view.turnable')}`);
+  { const at = await spot(.01, .97); await press('mousePressed', at); await pull(at, { x: .8, y: -.6 }, 60); await press('mouseReleased', at); }
+  await still(); await wait(500); // the view swings on a little
+  const small = await sizeOf('.view'), turnedTo = await angle();
+  const dragBoth = async (stacked) => { // a drag in each view makes the turn on its arrow
+    for (const [x, y] of stacked ? [[.5, .28], [.5, .78]] : [[.25, .6], [.75, .5]]) {
+      const before = (await list()).split(' ').filter(Boolean), { at, list: found } = await grab(x, y), a = found[0];
+      await pull(at, a); await press('mouseReleased', at); await still();
+      assert.equal(await list(), [...before, a.step].join(' '));
+    }
+  };
+  for (const native of [true, false]) {
+    if (!native) await b.evaluate('Element.prototype.requestFullscreen = undefined');
+    await mouse('.full-screen');
+    await b.until(native ? `document.fullscreenElement === ${isFull}` : isFull, 5000);
+    await b.until(`${$('.view')}.clientWidth > ${small[0]} && ${$('.view')}.clientHeight > ${small[1] * 1.5}`, 5000);
+    assert.equal(await text('.full-screen'), 'Exit full screen');
+    await settled(undefined, 8);
+    await dragBoth(false);
+    await key('keyDown'); await key('keyUp');
+    assert.equal(await b.evaluate(`${$('#pad')}.dataset.phase`), 'idle', 'space must not start a timer out of sight');
+    const made = await list(), at = await steps();
+    await key('keyDown', 'ArrowLeft', 'ArrowLeft'); await key('keyUp', 'ArrowLeft', 'ArrowLeft'); await still();
+    assert.notEqual(await steps(), at, 'the arrow keys still step');
+    await key('keyDown', 'ArrowRight', 'ArrowRight'); await key('keyUp', 'ArrowRight', 'ArrowRight'); await still();
+    await shot(native ? 'full-wide' : 'full-window');
+    if (native) await mouse('.full-screen'); else { await key('keyDown', 'Escape', 'Escape'); await key('keyUp', 'Escape', 'Escape'); }
+    await b.until(`!${isFull} && !document.fullscreenElement && !${$('[inert]')} && ${$('.view')}.clientHeight < ${small[1] + 1}`, 5000);
+    assert.deepEqual(await sizeOf('.view'), small);
+    assert.deepEqual([await list(), await steps(), await angle()], [made, at, turnedTo], 'the position and the angle stay');
+    await dragBoth(false);
+  }
+  await key('keyDown'); await phase('ready'); await key('keyDown', 'Escape', 'Escape'); await phase('idle'); await key('keyUp'); // the timer is back
+  for (const [name, w, h, stacked] of [['phone', 390, 780, true], ['phone-side', 780, 390, false]]) {
+    await size(w, h, true);
+    await mouse('.full-screen');
+    await b.until(`${isFull} && ${$('.view')}.classList.contains('stacked') === ${stacked}`, 5000);
+    await settled(undefined, 8);
+    await dragBoth(stacked);
+    assert.ok(await b.evaluate(`['#scramble-sim', '#solve', '#prev', '#play', '#next', '.full-screen'].every((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })`), `${name}: the buttons are in sight`);
+    assert.ok((await sizeOf('.moves'))[1] >= 30, `${name}: the moves are in sight`);
+    assert.ok((await sizeOf('.full-screen'))[1] < 40, `${name}: the button has one line`);
+    await shot('full-' + name);
+    if (name === 'phone-side') await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    if (name === 'phone-side') { await settled(undefined, 8); await shot('full-light'); await b.send('Emulation.setEmulatedMedia', { features: [] }); }
+    if (stacked) { await mouse('.full-screen'); await b.until(`!${isFull} && !${$('.stacked')}`, 5000); await settled(undefined, 8); await dragBoth(false); }
+  }
+  await size(1200, 850);
+  await go('collection/loopover', $('.view.turnable')); // leaving the page ends it
+  assert.equal(await b.evaluate(`!!${isFull} || !!${$('[inert]')}`), false);
+  await mouse('.full-screen'); await b.until(isFull);
+  { const { at, list: found } = await grab(.5, .5); await pull(at, found[0]); await press('mouseReleased', at); await still(); assert.equal(await list(), found[0].step); }
+  await shot('full-loopover');
+  await go('collection/3x4x5', `${$('.view.turnable')} && ${$('#break-shape')}`);
+  await mouse('.full-screen'); await b.until(isFull);
+  assert.equal(await b.evaluate(`${$('#break-shape')}.offsetParent === null`), true, 'the choice of another puzzle is hidden');
+  await go('');
+  await b.send('Page.reload'); // brings the browser's full screen back
+  await b.until(on(''));
+  done('full screen: wide, on a phone, flat, with and without the browser, and back');
+
+  // The thin layers of the 3x3x9 Cube are free until a side makes a quarter turn.
+  await go('collection/cubic-3x3x9', $('.view.turnable'));
+  const slabs = await settled(undefined, 8), thin = /^\d?[udlrfb]/, front = async () => {
+    const { at, list } = await grab(.2, .6);
+    await press('mouseReleased', at);
+    return list.map((a) => a.step);
+  };
+  assert.ok((await front()).some((m) => thin.test(m)), 'a thin layer is free');
+  await turnLike(thin);
+  await turnLike(/^R/);
+  const locked = await front();
+  assert.ok(locked.some((m) => /^[UDE]/.test(m)) && !locked.some((m) => thin.test(m)), `only whole thirds, not ${locked}`);
+  await shot('cubic-locked');
+  for (let i = 0; i < 2; i++) { await click('#prev'); await still(); }
+  await returnsTo(slabs, 'two steps back must give the cube again');
+  done('the 3x3x9 Cube: thin layers turn until a side is turned');
+
+  // A middle turn of the Void Cube leaves a position that a 3x3 solver cannot solve.
+  await go('collection/void-cube', $('.view.turnable'));
+  for (const like of [/^[MES]/, /^[URFDLB]/, /^[MES]/, /^[MES]/]) {
+    await turnLike(like);
+    const before = (await list()).split(' ').length;
+    await click('#solve');
+    await b.until($('#solution-kind'), 30000);
+    assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), 'computer', await list());
+    await b.evaluate(`[...document.querySelectorAll('#moves button')].at(-1).click()`);
+    assert.ok((await list()).split(' ').length > before);
+    assert.equal(await b.evaluate(solvedNow), true, await list());
+  }
+  done('the Void Cube is solved by the computer, after turns of its middle layers too');
 
   const saved = (await solves()).length;
   await go('');
@@ -370,23 +741,22 @@ try {
   await b.evaluate(`localStorage.setItem('cubecoach:solves', ${JSON.stringify(good)})`);
   for (const old of ['timer', 'notes', 'collection']) await go(old, $('main.home'));
   await go('nowhere', `!${$('h1')}`);
-  for (const gone of ['collection/nowhere', 'times/c:gone', 'group/nowhere']) await go(gone, `!${$('h1')}`);
+  for (const gone of ['collection/nowhere', 'collection/triquad', 'collection/melindas-2x2x2x2', 'times/c:gone', 'group/nowhere', 'notes/any']) await go(gone, `!${$('h1')}`);
   done('best times, old and unreadable times, old addresses and unknown pages');
 
   await go('');
   for (const width of [1200, 800, 390]) { await size(width, 850, width < 500); await noSideScroll('main page at ' + width); await shot(`home-${width}`); }
-  const pages = await b.evaluate(`[...document.querySelectorAll('.home a[href^="#/notes/"]')].map((a) => a.getAttribute('href').slice(2))`);
-  for (const page of pages) {
-    await go(page, `${$('.prose')} || !${$('h1')}`);
-    await noSideScroll(page);
-    await shot(`${page.replace('/', '-')}`);
-  }
+  assert.equal(await b.evaluate(`/note/i.test(document.body.innerText)`), false);
   for (const dark of [false, true]) {
     await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
     for (const [name, width] of [['phone', 390], ['wide', 1200]]) {
       await size(width, 850, width < 500);
       await go('');
       await shot(`home-${name}${dark ? '-dark' : ''}`);
+      await go('group/boxes');
+      await b.until(`[...document.querySelectorAll('[data-group=boxes] img')].slice(0, 6).every((i) => i.complete && i.naturalWidth > 0)`);
+      await noSideScroll(`boxes ${name}`);
+      await shot(`boxes-${name}${dark ? '-dark' : ''}`);
       await go('collection/megaminx', `${scrambleReady} && ${player}`);
       await noSideScroll(`megaminx ${name}`);
       await settled();
@@ -394,8 +764,10 @@ try {
       await b.evaluate(`${$('.nearby')}.scrollIntoView({ block: 'end' })`);
       await b.until(`[...document.querySelectorAll('.strip img')].some((i) => i.complete && i.naturalWidth > 0)`);
       await shot(`nearby-${name}${dark ? '-dark' : ''}`);
-      await b.evaluate(`${$('.simulator details')}.open = true`);
-      await noSideScroll(`megaminx ${name}, all turns`);
+      await go('collection/clock', `${scrambleReady} && ${$('.turns')}`);
+      await b.evaluate(`${$('.turns')}.scrollIntoView({ block: 'center' })`);
+      await noSideScroll(`clock ${name}`);
+      await shot(`clock-${name}${dark ? '-dark' : ''}`);
     }
   }
   await b.send('Emulation.setEmulatedMedia', { features: [] });
@@ -403,6 +775,21 @@ try {
 
   assert.deepEqual(b.problems, []);
   done('no console errors');
+
+  // If the library no longer gives its cameras, buttons take the place of dragging.
+  await b.evaluate(`customElements.get('twisty-player').prototype.experimentalCurrentVantages = async () => { throw new Error('gone'); }`);
+  await go('collection/222', `${player} && ${$('.turns')}`);
+  assert.equal(await b.evaluate(`!!${$('.drag-hint')}`), false);
+  await click('.turns button');
+  assert.equal(await steps(), 'Step 1 of 1');
+  assert.equal(b.problems.length, 1);
+  // These turn Square-1 by 30 degrees, so a corner can get in the way of the slice.
+  await go('collection/square1', `${player} && ${$('.turns')}`);
+  await click('.turns [data-turn="(0, 1)"]');
+  await click('.turns [data-turn="/"]');
+  assert.match(await text('.simulator .message'), /corner/);
+  assert.equal(await steps(), 'Step 1 of 1');
+  done('buttons when dragging cannot start, and a blocked Square-1 slice');
   ok = true;
 } catch (e) {
   console.error('FAILED', e);

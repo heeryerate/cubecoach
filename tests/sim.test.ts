@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { PUZZLES, puzzleById } from '../src/puzzles';
+import { GROUPS, PUZZLES, puzzleById } from '../src/puzzles';
 import { applied, fresh, goTo, invert, retrace, steps, turn, withSolution } from '../src/sim/session';
 import { kpuzzleFor } from '../src/sim/kpuzzle';
 import { isSolved, solve, type Solver } from '../src/sim/solve';
 import { halfTurns, randomTurns, turnsOf } from '../src/sim/turns';
 import { canSlice } from '../src/sim/square1';
+import { Scrambler } from '../src/timer/scramble';
 
 const kpuzzle = (id: string) => kpuzzleFor(puzzleById(id)!);
 const finds = (find: Solver['find']): Solver => ({ find, centresHome: true });
@@ -32,10 +33,15 @@ describe('session', () => {
     expect(steps("(1, 0) / (-3,3)/")).toEqual(['(1, 0)', '/', '(-3,3)', '/']);
     expect(['R', "R'", 'R2', 'R++', 'D--', '/', '(1, -2)', '(0, 3)'].map((step) => invert(step))).toEqual(["R'", 'R', "R2'", 'R--', 'D++', '/', '(-1, 2)', '(0, -3)']);
   });
+  it("reverses Square-1's middle", () => expect(['E', "E'", 'E3', "E3'"].map((step) => invert(step))).toEqual(["E'", 'E', "E3'", 'E3']));
   it('leaves out steps that cancel when retracing', () => expect(retrace(turn(turn(turn(fresh(['F']), 'R'), "R'"), 'U'))).toEqual(["U'", "F'"]));
 });
 
 describe('solving', () => {
+  it('retraces a Square-1 whose middle was turned', async () => {
+    const k = await kpuzzle('square1'), s = fresh(steps(`${SCRAMBLES['square1']} E3 / (3, 0) E' (0, 2)`)), found = await solve(k, s);
+    expect(k.defaultPattern().applyAlg([...applied(s), ...found.steps].join(' ')).isIdentical(k.defaultPattern())).toBe(true);
+  });
   it.each(Object.entries(SCRAMBLES))('retraces %s', async (id, scramble) => {
     const k = await kpuzzle(id), s = fresh(steps(scramble));
     expect(isSolved(k.defaultPattern().applyAlg(scramble))).toBe(false);
@@ -69,13 +75,18 @@ describe('solving', () => {
   });
 });
 
-describe('all 60 puzzles', () => {
+describe('all 74 puzzles', () => {
   it('have ids of their own, and the first ones keep theirs, which saved times use', () => {
     const ids = PUZZLES.map((p) => p.id);
-    expect(ids).toHaveLength(60);
-    expect(new Set(ids).size).toBe(60);
-    expect(ids).toEqual(expect.arrayContaining(['333', '222', '444', '555', 'pyraminx', 'megaminx', 'skewb', 'square1']));
+    expect(ids).toHaveLength(74);
+    expect(new Set(ids).size).toBe(74);
+    expect(ids).toEqual(expect.arrayContaining(['333', '222', '444', '555', '666', '777', 'pyraminx', 'megaminx', 'skewb', 'square1']));
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
+  });
+  it('are listed in the order of their groups, square cubes before rectangular ones', () => {
+    expect(GROUPS.slice(0, 3)).toEqual(['cubes', 'other', 'boxes']);
+    expect(PUZZLES.map((p) => p.group).filter((g, i, all) => g !== all[i - 1])).toEqual([...GROUPS]);
+    expect(PUZZLES.filter((p) => p.group === 'others').map((p) => p.id)).toEqual(['clock', 'loopover']);
   });
   it.each(PUZZLES.map((p) => [p.id, p] as const))('%s: every button turns it and back, and random turns retrace', async (_, type) => {
     const k = await kpuzzleFor(type), solved = k.defaultPattern(), turns = turnsOf(type, k), half = halfTurns(turns, k);
@@ -97,4 +108,16 @@ it('blocks a Square-1 slice through a corner, and allows every slice of a real s
   expect(['(2, 0)', '(-1, 0)', '(0, 1)', '(0, -2)', '(1, 1)'].map(after)).not.toContain(true);
   const all = steps(SCRAMBLES['square1']!);
   all.forEach((step, i) => { if (step === '/') expect(after(all.slice(0, i).join(' ')), `slice ${i}`).toBe(true); });
+});
+
+it('1x1x3: solved however it is held, and a scramble never leaves it solved', async () => {
+  const solved = (await kpuzzle('1x1x3')).defaultPattern();
+  expect(["U D' E'", 'y', 'U2 E2 D2'].map((a) => isSolved(solved.applyAlg(a)))).not.toContain(false);
+  expect(['U', 'D2', 'E', "U D'"].map((a) => isSolved(solved.applyAlg(a)))).not.toContain(true);
+  const scrambler = new Scrambler();
+  for (let i = 0; i < 100; i++) {
+    const scramble = await scrambler.next(puzzleById('1x1x3')!);
+    expect(scramble).toMatch(/^[UDE]'?( [UDE]'?){3}$/);
+    expect(isSolved(solved.applyAlg(scramble)), scramble).toBe(false);
+  }
 });

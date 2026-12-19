@@ -2,7 +2,6 @@ import './style.css';
 import { t } from './text';
 import { GROUPS, puzzleById } from './puzzles';
 import { Store } from './store';
-import { notePage } from './ui/content';
 import { cubePage } from './ui/cube';
 import { h } from './ui/dom';
 import { homePage } from './ui/home';
@@ -17,7 +16,6 @@ function page(section: string, slug: string | undefined): HTMLElement | undefine
   if (!slug) return ['', 'collection', 'timer', 'notes'].includes(section) ? homePage(store, leave.signal) : undefined;
   if (section === 'group') return (GROUPS as readonly string[]).includes(slug) ? homePage(store, leave.signal) : undefined;
   if (section === 'collection') return cubePage(slug, store, leave.signal);
-  if (section === 'notes') return notePage(slug);
   return undefined;
 }
 

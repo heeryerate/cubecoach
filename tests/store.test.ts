@@ -36,8 +36,10 @@ describe('store', () => {
   });
   it('falls back to default settings', () => {
     localStorage.setItem('cubecoach:settings', 'x');
-    expect(store.settings()).toEqual({ inspection: false });
+    expect(store.settings()).toEqual({ inspection: false, breakShape: true });
     store.saveSettings({ inspection: true });
     expect(store.settings().inspection).toBe(true);
+    store.saveSettings({ breakShape: false });
+    expect(store.settings()).toEqual({ inspection: true, breakShape: false });
   });
 });

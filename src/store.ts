@@ -62,6 +62,7 @@ export class Store {
     try { saved = JSON.parse(this.s.getItem(SETTINGS) ?? '{}') ?? {}; } catch { /* defaults */ }
     return {
       inspection: saved.inspection === true,
+      breakShape: saved.breakShape !== false,
     };
   }
   saveSettings(change: Partial<Settings>): void {
@@ -69,4 +70,5 @@ export class Store {
   }
 }
 
-export interface Settings { inspection: boolean }
+/** `breakShape`: turns may bring a rectangular cube out of its shape. */
+export interface Settings { inspection: boolean; breakShape: boolean }

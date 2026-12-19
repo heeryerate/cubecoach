@@ -1,28 +1,37 @@
-import { content, notesFor } from '../content';
 import { t } from '../text';
-import { GROUPS, PUZZLES, type PuzzleType } from '../puzzles';
+import { GROUPS, idOfSize, PUZZLES, type PuzzleType } from '../puzzles';
+import { MAX_SIDE } from '../sim/box';
 import type { Solve, Store } from '../store';
 import { formatTime, summarize } from '../timer/stats';
-import { badge, link } from './content';
 import { h } from './dom';
 import { puzzleLink } from './pictures';
+
+/** Opens a box of any size. */
+function sizePicker(): HTMLElement {
+  const sides = [3, 4, 5].map((start, i) => h('select', { 'aria-label': t('boxSide', { n: i + 1 }), onchange: () => check() },
+    ...Array.from({ length: MAX_SIDE }, (_, n) => h('option', { value: String(n + 1), selected: n + 1 === start }, String(n + 1)))));
+  const id = () => idOfSize(...(sides.map((s) => Number(s.value)) as [number, number, number]));
+  const open = h('button', { type: 'submit' }, t('boxOpen')), note = h('span', { class: 'note', role: 'status' });
+  const check = () => { open.disabled = !id(); note.textContent = id() ? '' : t('boxSingle'); };
+  return h('form', { class: 'sizes', onsubmit: (e: Event) => { e.preventDefault(); const to = id(); if (to) location.hash = `#/collection/${to}`; } },
+    h('span', {}, t('boxSize')), sides[0]!, '×', sides[1]!, '×', sides[2]!, open, note);
+}
 
 /** The collection: every puzzle, by group. */
 export function homePage(store: Store, signal: AbortSignal): HTMLElement {
   const lines: ((solves: Solve[]) => void)[] = [];
-  /** "Best 12.34 · 2 notes", or nothing. */
+  /** "Best 12.34", or nothing. */
   const line = (p: PuzzleType): HTMLElement => {
-    const el = h('span', { class: 'line' }), notes = notesFor(content.notes, p.id).length;
+    const el = h('span', { class: 'line' });
     lines.push((solves) => {
       const { count, best } = summarize(solves.filter((s) => s.puzzle === p.id));
-      el.textContent = [count > 0 && `${t('best')} ${formatTime(best)}`,
-        notes > 0 && (notes === 1 ? t('oneNote') : t('noteCount', { n: notes }))].filter(Boolean).join(' · ');
+      el.textContent = count > 0 ? `${t('best')} ${formatTime(best)}` : '';
     });
     return el;
   };
   const groups = GROUPS.map((g) => h('section', { 'data-group': g }, h('h2', {}, t(`group_${g}`)),
+    ...(g === 'boxes' ? [sizePicker()] : []),
     h('ul', { class: 'types' }, ...PUZZLES.filter((p) => p.group === g).map((p) => h('li', {}, puzzleLink(p, line(p)))))));
-  const loose = notesFor(content.notes, undefined);
 
   function refresh(): void {
     let solves: Solve[] = [];
@@ -32,6 +41,5 @@ export function homePage(store: Store, signal: AbortSignal): HTMLElement {
   addEventListener('storage', refresh, { signal }); // another tab changed the history
   refresh();
   return h('main', { class: 'home' }, h('h1', { class: 'hidden' }, t('collection')),
-    ...groups,
-    loose.length > 0 && h('section', {}, h('h2', {}, t('otherNotes')), h('ul', {}, ...loose.map((n) => h('li', {}, link(n), ' ', badge(n))))));
+    ...groups);
 }

@@ -6,13 +6,15 @@ export interface Solver {
   find(pattern: KPattern, stop: AbortSignal): Promise<{ toString(): string }>;
   /** It needs the centres at home first. */
   centresHome?: boolean;
+  /** Where not every turn is possible in every position. */
+  possible?(pattern: KPattern, step: string): boolean;
 }
 
 /** Turns of the whole puzzle that reach every way of holding it, as step lists. */
 function holds(kpuzzle: KPuzzle): string[][] {
-  const turns = ['x', 'y', 'z', 'Uv', 'Rv', 'Lv', 'Bv'].filter((m) => {
-    try { kpuzzle.moveToTransformation(m); return true; } catch { return false; }
-  });
+  const known = (m: string) => { try { kpuzzle.moveToTransformation(m); return true; } catch { return false; } };
+  // Some boxes can only be turned over by half turns.
+  const turns = [['x', 'x2'], ['y', 'y2'], ['z', 'z2'], ['Uv'], ['Rv'], ['Lv'], ['Bv']].flatMap((ms) => ms.find(known) ?? []);
   const found = [{ pattern: kpuzzle.defaultPattern(), path: [] as string[] }];
   for (const at of found) { // grows while it is walked
     for (const m of turns) {
@@ -61,7 +63,12 @@ export async function solve(kpuzzle: KPuzzle, session: Session, solver?: Solver,
       const held = hold.reduce((p, m) => p.applyMove(m), pattern);
       const late = new Promise<never>((_, fail) => { timer = setTimeout(() => { fail(new Error('timeout')); stop.abort(); }, limitMs); });
       const found = [...hold, ...steps((await Promise.race([solver.find(held, stop.signal), late])).toString())];
-      if (isSolved(pattern.applyAlg(found.join(' ')))) return { steps: found, kind: 'computer' };
+      let at = pattern;
+      for (const step of found) {
+        if (solver.possible && !solver.possible(at, step)) throw new Error(`impossible turn: ${step}`);
+        at = at.applyAlg(step);
+      }
+      if (isSolved(at)) return { steps: found, kind: 'computer' };
     } catch { /* retrace instead */ } finally { clearTimeout(timer); }
   }
   return { steps: retrace(session), kind: 'retrace' };

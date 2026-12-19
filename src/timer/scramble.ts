@@ -1,6 +1,8 @@
 import type { PuzzleType } from '../puzzles';
 import { kpuzzleFor } from '../sim/kpuzzle';
-import { halfTurns, randomTurns, turnsOf } from '../sim/turns';
+import { slabScramble } from '../sim/slabs';
+import { isSolved } from '../sim/solve';
+import { halfTurns, randomBoxTurns, randomTurns, turnsOf } from '../sim/turns';
 import { loadSearch } from './search';
 
 type Generate = (puzzle: PuzzleType) => Promise<string>;
@@ -12,7 +14,11 @@ const generate: Generate = async (puzzle) => {
     return (await (await import('cubing/scramble')).randomScrambleForEvent(puzzle.event)).toString();
   }
   const kpuzzle = await kpuzzleFor(puzzle), turns = turnsOf(puzzle, kpuzzle);
-  return randomTurns(turns, halfTurns(turns, kpuzzle));
+  const half = halfTurns(turns, kpuzzle);
+  for (;;) { // a small puzzle can end up solved
+    const scramble = puzzle.id === 'cubic-3x3x9' ? slabScramble() : puzzle.box ? randomBoxTurns(puzzle, kpuzzle, Math.random, puzzle.scrambleLength) : randomTurns(turns, half, Math.random, puzzle.scrambleLength);
+    if (!isSolved(kpuzzle.defaultPattern().applyAlg(scramble))) return scramble;
+  }
 };
 
 /** Keeps one scramble ready per puzzle, so the next one appears at once. */

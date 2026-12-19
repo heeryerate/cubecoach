@@ -1,0 +1,169 @@
+import type { TwistyPlayer } from 'cubing/twisty';
+import { arrowsFor, facetAt, pick, type Arrow, type Point, type Project, type Solid, type Vec } from '../sim/drag';
+
+/** The block under a point: its outline, where its arrows start, and the arrows. All in pixels inside the view. */
+export interface Held { outline: Point[]; from: Point; arrows: Arrow[] }
+export type Hold = (at: Point) => Held | undefined;
+
+const FAR_ENOUGH = 24, ARROW = 46; // pixels
+
+type View = { camera: Camera; canvas: HTMLCanvasElement };
+type Vantage = Awaited<ReturnType<TwistyPlayer['experimentalCurrentVantages']>> extends Iterable<infer V> ? V : never;
+type Camera = Awaited<ReturnType<Vantage['camera']>>;
+
+/** The player's front and back view. It makes them some time after it is put on the page. */
+export async function viewsOf(player: TwistyPlayer, signal: AbortSignal): Promise<View[]> {
+  for (let i = 0; i < 400 && !signal.aborted; i++) {
+    const found = [...await player.experimentalCurrentVantages()];
+    if (found.length === 2) return Promise.all(found.map(async (v) => ({ camera: await v.camera(), canvas: (await v.canvasInfo()).canvas })));
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('the player shows no front and back view');
+}
+
+/** The library's element around the two views, if it is still made that way. */
+export function holderOf(views: View[]): HTMLElement | undefined {
+  const root = views[0]?.canvas.getRootNode();
+  return (root instanceof ShadowRoot && root.host.parentElement) || undefined;
+}
+
+/** Finds the block at a point in either of the two views. */
+export function solidHold(player: TwistyPlayer, views: View[], solidNow: () => Solid): Hold {
+  return ([x, y]) => {
+    const base = player.getBoundingClientRect();
+    for (const { camera, canvas } of views) {
+      const r = canvas.getBoundingClientRect(), left = r.left - base.left, top = r.top - base.top;
+      if (x < left || y < top || x >= left + r.width || y >= top + r.height) continue;
+      camera.updateMatrixWorld();
+      const look = camera.matrixWorldInverse.elements, lens = camera.projectionMatrix.elements;
+      const project: Project = (p) => {
+        const [a, b, , w] = times(lens, times(look, [...p, 1]));
+        return [left + (a! / w! + 1) / 2 * r.width, top + (1 - b! / w!) / 2 * r.height];
+      };
+      const eye: Vec = [camera.position.x, camera.position.y, camera.position.z];
+      const solid = solidNow();
+      const [p, q, r3, w] = times(camera.matrixWorld.elements, times(camera.projectionMatrixInverse.elements,
+        [(x - left) / r.width * 2 - 1, 1 - (y - top) / r.height * 2, 1, 1])); // a far point under the pointer
+      const ray: Vec = [p! / w! - eye[0], q! / w! - eye[1], r3! / w! - eye[2]];
+      const facet = facetAt(solid, project, eye, [x, y], ray);
+      if (!facet) return undefined;
+      const arrows = arrowsFor(solid, facet, project);
+      return arrows.length ? { outline: facet.outline.map(project), from: project(facet.centre), arrows } : undefined;
+    }
+    return undefined;
+  };
+}
+/** A 4x4 matrix, stored by columns, times a vector. */
+const times = (m: ArrayLike<number>, v: number[]): number[] =>
+  [0, 1, 2, 3].map((r) => m[r]! * v[0]! + m[r + 4]! * v[1]! + m[r + 8]! * v[2]! + m[r + 12]! * v[3]!);
+
+/** Finds the square at a point of a flat grid, which is drawn as large as fits in the middle of the view. */
+export function gridHold(view: HTMLElement, grid: { side: number; margin: number }, arrows: (square: number) => Arrow[]): Hold {
+  return ([x, y]) => {
+    const { clientWidth: w, clientHeight: h } = view, size = Math.min(w, h) / (grid.side + 2 * grid.margin);
+    const left = w / 2 - size * grid.side / 2, top = h / 2 - size * grid.side / 2;
+    const column = Math.floor((x - left) / size), row = Math.floor((y - top) / size);
+    if (Math.min(column, row) < 0 || Math.max(column, row) >= grid.side) return undefined;
+    const corner = (dx: number, dy: number): Point => [left + (column + dx) * size, top + (row + dy) * size];
+    return { outline: [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)], from: corner(.5, .5), arrows: arrows(row * grid.side + column) };
+  };
+}
+
+interface Actions {
+  /** Whether the puzzle may be turned now. */
+  free(): boolean;
+  /** A block is taken hold of. */
+  hold(): void;
+  turn(arrow: Arrow): void;
+}
+
+/** Press a block, drag along one of its arrows, and the turn is made. Anything else is left to the player, which turns the view.
+ *  `canvases` are what it draws on: they set their own mouse pointer. */
+export function turnByDragging(view: HTMLElement, hold: Hold, act: Actions, signal: AbortSignal, canvases: HTMLElement[] = []): void {
+  view.classList.add('turnable');
+  let now: { id: number; start: Point; held?: Held; shown?: SVGSVGElement; marks: Map<Arrow, SVGGElement> } | undefined;
+  const place = (e: PointerEvent): Point => {
+    const r = view.getBoundingClientRect();
+    return [e.clientX - r.left - view.clientLeft, e.clientY - r.top - view.clientTop];
+  };
+  const letGo = () => { now?.shown?.remove(); if (now) { now.shown = undefined; now.held = undefined; } };
+  const ours = (e: Event) => { e.preventDefault(); e.stopPropagation(); }; // kept from the player below
+
+  view.addEventListener('pointerdown', (e) => {
+    if (now) { if (e.pointerId !== now.id) { letGo(); ours(e); } return; } // a second finger calls it off
+    if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button'))) return;
+    const start = place(e), held = hold(start);
+    if (!held) return;
+    ours(e);
+    (document.activeElement as HTMLElement | null)?.blur(); // as a click elsewhere would, so that space is the timer's
+    now = { id: e.pointerId, start, marks: new Map() };
+    view.setPointerCapture(e.pointerId);
+    if (!act.free()) return;
+    act.hold();
+    now.held = held;
+    now.shown = draw(held, view.clientWidth, view.clientHeight, now.marks);
+    view.append(now.shown);
+  }, { signal, capture: true });
+
+  view.addEventListener('pointermove', (e) => {
+    if (!now) { // show what a press would do here
+      if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
+      const block = !!hold(place(e));
+      view.style.cursor = block ? 'grab' : '';
+      for (const c of canvases) c.style.cursor = block ? 'grab' : 'move';
+      return;
+    }
+    if (e.pointerId !== now.id) return;
+    ours(e);
+    if (!now.held) return;
+    const [x, y] = place(e), dx = x - now.start[0], dy = y - now.start[1];
+    const meant = Math.hypot(dx, dy) > 4 ? pick(now.held.arrows, dx, dy) : undefined;
+    for (const [a, g] of now.marks) g.classList.toggle('meant', a === meant);
+    if (!meant || Math.hypot(dx, dy) < FAR_ENOUGH) return;
+    letGo();
+    if (act.free()) act.turn(meant);
+  }, { signal, capture: true });
+
+  const end = (e: PointerEvent) => {
+    if (e.pointerId !== now?.id) return;
+    letGo();
+    now = undefined;
+  };
+  view.addEventListener('pointerup', end, { signal, capture: true });
+  view.addEventListener('pointercancel', end, { signal, capture: true });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') letGo(); }, { signal });
+  signal.addEventListener('abort', letGo);
+}
+
+const svg = <K extends keyof SVGElementTagNameMap>(tag: K, props: Record<string, string | number>, ...children: (Node | string)[]): SVGElementTagNameMap[K] => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(props)) el.setAttribute(k, String(v));
+  el.append(...children);
+  return el;
+};
+
+/** The held block and its named arrows, over a view of this size. */
+function draw(held: Held, width: number, height: number, marks: Map<Arrow, SVGGElement>): SVGSVGElement {
+  const [cx, cy] = held.from, names: { x: number; y: number; w: number }[] = [], tall = 20;
+  const within = (v: number, half: number, size: number) => Math.max(half + 2, Math.min(size - half - 2, v));
+  const groups = held.arrows.map((a) => {
+    const w = a.step.length * 8 + 10;
+    // The name sits beyond the tip. Where arrows are close together, some are longer so that their names stay apart.
+    const at = (length: number) => {
+      const out = length + 5 + Math.abs(a.x) * w / 2 + Math.abs(a.y) * tall / 2;
+      return { length, w, x: within(cx + a.x * out, w / 2, width), y: within(cy + a.y * out, tall / 2, height) };
+    };
+    const tries = [0, 1, 2, 3, 4, 5].map((i) => at(ARROW + i * tall));
+    const name = tries.find((n) => names.every((o) => Math.abs(o.x - n.x) > (o.w + n.w) / 2 + 2 || Math.abs(o.y - n.y) > tall + 2)) ?? tries[0]!;
+    names.push(name);
+    const tip: Point = [cx + a.x * name.length, cy + a.y * name.length];
+    const barb = (side: number) => `${tip[0] - a.x * 9 + a.y * 7 * side} ${tip[1] - a.y * 9 - a.x * 7 * side}`;
+    const d = `M${cx + a.x * 8} ${cy + a.y * 8}L${tip.join(' ')}M${barb(1)}L${tip.join(' ')}L${barb(-1)}`;
+    const g = svg('g', { 'data-step': a.step, 'data-x': a.x, 'data-y': a.y }, svg('path', { d }), svg('path', { d }),
+      svg('rect', { x: name.x - w / 2, y: name.y - tall / 2, width: w, height: tall, rx: 4 }), svg('text', { x: name.x, y: name.y }, a.step));
+    marks.set(a, g);
+    return g;
+  });
+  return svg('svg', { class: 'arrows', 'aria-hidden': 'true' },
+    svg('polygon', { class: 'held', points: held.outline.map((p) => p.join()).join(' ') }), ...groups);
+}
