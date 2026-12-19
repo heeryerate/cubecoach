@@ -33,6 +33,7 @@ header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bot
 .top { display: flex; align-items: center; gap: .5rem 2rem; padding-block: .6rem; }
 header .name { font-weight: 800; font-size: 2.5rem; line-height: 1.2; letter-spacing: -.02em; color: inherit; text-decoration: none; }
 header .name span { background: linear-gradient(180deg, var(--gold-1), var(--gold-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.menu, .shade { display: none; } /* on a phone only */
 .groups { min-width: 0; }
 .groups div { display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; position: relative; }
 .groups a { flex: none; }
@@ -179,11 +180,39 @@ button:disabled { opacity: .45; cursor: default; }
 }
 @media (max-width: 40rem) {
   main { padding: .75rem 1rem; }
-  .top { padding: .4rem 1rem .6rem; }
+  html { scroll-padding-top: 4rem; }
+  .top { display: flex; height: 3.25rem; padding: 0 1rem; gap: .75rem; }
   header .name { font-size: 2rem; }
+  /* The groups are a column at the side: always there on the main page, behind a button on a cube's page. */
+  .groups { display: none; position: fixed; top: calc(3.25rem + 1px); bottom: 0; left: 0; width: 5rem; margin: 0; background: var(--bg); border-right: 1px solid var(--line); }
+  .at-home .groups, .groups.open { display: block; }
+  .groups div { flex-direction: column; gap: 0; max-height: 100%; overflow: hidden auto; }
+  .groups a { justify-content: center; min-height: 3.25rem; padding: .25rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none;
+    font-size: .72rem; line-height: 1.25; text-align: center; }
+  .groups [aria-current] { background: var(--ink); font-weight: 650; }
+  .menu { display: block; order: -1; width: 2.5rem; padding: 0; font-size: 1.25rem; line-height: 1; }
+  .at-home .menu { display: none; }
+  .shade { display: block; position: fixed; inset: calc(3.25rem + 1px) 0 0; background: #0006; }
+  .groups.open { width: 7.5rem; }
+  .open a { font-size: .85rem; }
+  .home { padding: .5rem .5rem .5rem 5.5rem; }
+  .home > section { margin-top: 1.25rem; }
+  .home > section:last-child { min-height: calc(100vh - 4rem); }
+  .home h2 { font-size: 1rem; margin-bottom: .25rem; }
+  .types { grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: .25rem; }
+  .types a { padding: .25rem 0; }
+  .types img { max-width: 5.5rem; margin-bottom: .15rem; }
+  .types b { font-size: .7rem; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+  .line { font-size: .68rem; min-height: 0; line-height: 1.3; }
+  .sizes { gap: .3rem; margin: .25rem 0 .5rem; font-size: .8rem; }
+  .sizes > span:first-child { flex: 0 0 100%; }
+  .sizes select, .sizes button { padding: .25rem .4rem; min-height: 2.25rem; }
+  .strip li { flex-basis: 5.5rem; }
+  .strip a { font-size: .72rem; padding: .25rem 0; }
   .view { height: 13rem; }
   .simulator:not(.full) .full-screen span { display: none; }
   .scramble { font-size: 1rem; }
   .nearby h2 { flex: 0 0 100%; }
   .scramble.long { font-size: .75rem; }
 }
+@media (max-width: 23.5rem) { .types b { font-size: .66rem; } } /* the longest word still fits beside two others */

@@ -773,6 +773,72 @@ try {
   await b.send('Emulation.setEmulatedMedia', { features: [] });
   done('light and dark, at three widths');
 
+  // A phone: the groups in a column at the side, and names that keep to their own place.
+  const aside = () => b.evaluate(`(() => { const r = ${$('.groups')}.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })()`);
+  const shown = (sel) => b.evaluate(`(${$(sel)}?.getClientRects().length ?? 0) > 0`);
+  const names = await b.evaluate(`[...document.querySelectorAll('.groups a')].map((a) => a.textContent)`);
+  await go('');
+  for (const theme of ['light', 'dark']) for (const width of [320, 360, 390]) {
+    await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await size(width, 780, true);
+    await noSideScroll(`main page, ${width} wide`);
+    assert.deepEqual(await b.evaluate(`(() => {
+      const range = document.createRange(), side = ${$('.groups')}.getBoundingClientRect().right, bad = [];
+      for (const b of document.querySelectorAll('.types b')) {
+        const own = b.closest('li').getBoundingClientRect();
+        if (own.left < side) bad.push(b.textContent + ' is under the column');
+        // Each word by itself: on one line, and inside the place of its puzzle.
+        for (const m of b.textContent.matchAll(/\\S+/g)) {
+          range.setStart(b.firstChild, m.index); range.setEnd(b.firstChild, m.index + m[0].length);
+          const at = [...range.getClientRects()];
+          if (at.length !== 1 || at[0].left < own.left || at[0].right > own.right) bad.push(m[0] + ' does not fit');
+        }
+      }
+      return bad;
+    })()`), [], `${width} wide`);
+    assert.equal(await b.evaluate(`getComputedStyle(${$('.types')}).gridTemplateColumns.split(' ').length`), width < 340 ? 2 : 3);
+    assert.equal(await shown('.menu'), false);
+    const place = await aside();
+    for (const [i, name] of names.entries()) {
+      await mouse(`.groups a:nth-child(${i + 1})`);
+      await b.until(`${tab} === ${JSON.stringify(name)} && (() => { const gap = document.querySelectorAll('[data-group]')[${i}].getBoundingClientRect().top - ${$('header')}.getBoundingClientRect().bottom; return gap >= 0 && gap < 40; })()`, 5000);
+      if (name === 'Icosahedra') await shot(`side-${width}-${theme}`);
+    }
+    await b.evaluate('scrollTo(0, 0)'); await b.until(`${tab} === 'Standard cubes'`, 5000);
+    await b.evaluate(`scrollTo(0, document.querySelector('[data-group=pyramids]').offsetTop)`); await b.until(`${tab} === 'Pyramids'`, 5000);
+    assert.deepEqual(await aside(), place, 'the column stays');
+  }
+  await size(390, 400, true); // too low for all of them: the marked one comes into sight
+  await mouse('.groups a:nth-child(8)');
+  await b.until(`(() => { const r = ${$('.groups [aria-current]')}.getBoundingClientRect(); return ${tab} === 'Others' && r.top >= 50 && r.bottom <= innerHeight + 1; })()`, 5000);
+  await size(390, 780, true);
+  await go('collection/333', `${scrambleReady} && ${player}`);
+  assert.deepEqual([await shown('.groups'), await shown('.menu')], [false, true], 'closed at first');
+  await mouse('.menu');
+  assert.equal(await shown('.groups'), true);
+  await shot('side-menu');
+  await key('keyDown'); await key('keyUp');
+  assert.equal(await b.evaluate(`${$('#pad')}.dataset.phase`), 'idle', 'space must not start a timer behind the menu');
+  await key('keyDown', 'Escape', 'Escape'); await key('keyUp', 'Escape', 'Escape');
+  assert.equal(await shown('.groups'), false, 'Escape closes it');
+  await mouse('.menu');
+  for (const type of ['mousePressed', 'mouseReleased']) await press(type, [300, 500]);
+  assert.deepEqual([await shown('.groups'), await shown('.shade')], [false, false], 'a tap beside it closes it');
+  assert.equal(await text('#moves'), '', 'and does nothing else');
+  await mouse('.menu');
+  await mouse('.groups a:nth-child(4)');
+  await b.until(`(${on('group/pyramids')}) && ${tab} === 'Pyramids'`, 5000);
+  await go('collection/333', `${scrambleReady} && ${player}`);
+  await mouse('.menu');
+  for (const width of [800, 1200]) { // the row of old
+    await size(width, 850);
+    await b.until(`!${$('.groups.open')} && !(${$('.menu')}.getClientRects().length)`, 5000);
+    const [left, top, right, bottom] = await aside();
+    assert.ok(right - left > 400 && bottom - top < 80, 'a row');
+  }
+  await b.send('Emulation.setEmulatedMedia', { features: [] });
+  done('a phone: the column of groups, names in their place, and the menu on a cube page');
+
   assert.deepEqual(b.problems, []);
   done('no console errors');
 

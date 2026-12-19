@@ -31,8 +31,8 @@ function render(): void {
   const main = page(section, slug) ?? h('main', {}, h('p', {}, t('notFound')), h('p', {}, h('a', { href: '#/' }, t('allPuzzles'))));
   main.dataset.page = slug ? `${section}/${slug}` : section;
   app.replaceChildren(
-    h('header', {}, h('div', { class: 'top' }, h('a', { class: 'name', href: '#/' }, 'Cube', h('span', {}, 'Coach')),
-      tabs(main, section === 'collection' && slug ? puzzleById(slug)?.group : undefined, leave.signal))),
+    h('header', { class: main.classList.contains('home') ? 'at-home' : undefined }, h('div', { class: 'top' }, h('a', { class: 'name', href: '#/' }, 'Cube', h('span', {}, 'Coach')),
+      ...tabs(main, section === 'collection' && slug ? puzzleById(slug)?.group : undefined, leave.signal))),
     main);
   const heading = slug && section !== 'group' && main.querySelector('h1')?.textContent;
   document.title = heading ? `${heading} · CubeCoach` : 'CubeCoach';

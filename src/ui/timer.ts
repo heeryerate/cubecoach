@@ -7,6 +7,7 @@ import { formatSolve, formatTime, summarize, type Penalty } from '../timer/stats
 import { unreadableWarning } from './backup';
 import { h } from './dom';
 import { someFull } from './fullscreen';
+import { menuOpen } from './tabs';
 
 const SHOWN = 5;
 
@@ -113,7 +114,7 @@ export function timerPanel(store: Store, { type, onStart, onShow, signal }: Time
     if (state.phase === 'running') { e.preventDefault(); if (!e.repeat) send('press'); return; }
     if (state.phase === 'stopped') { e.preventDefault(); return; } // the stopping key is still down
     if (e.key === 'Escape') { calledOff(); return; }
-    if (someFull()) return; // the simulator covers the timer
+    if (someFull() || menuOpen()) return; // something covers the timer
     if (e.code !== 'Space' || (state.phase === 'idle' && usesKeys(e))) return;
     e.preventDefault(); // space would scroll the page
     if (!e.repeat) send('press');

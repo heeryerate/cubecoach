@@ -29,6 +29,7 @@ const TEXT = {
   allPuzzles: 'All puzzles',
   showInSim: 'Show in simulator',
   groups: 'Groups',
+  menu: 'Puzzle types',
   nearby: 'Other puzzles',
   group_cubes: 'Standard cubes',
   group_boxes: 'Rectangular cubes',
