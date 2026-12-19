@@ -46,6 +46,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - The group `other` is called Square cubes and comes before the rectangular ones. Its id stays, as addresses use it. TriQuad and Melinda's 2x2x2x2 were removed at the user's wish: do not add them back unasked.
 - Every simulator can fill the screen (`src/ui/fullscreen.ts`), with its buttons; where the browser has no full screen for pages, it fills the window. The timer does not start meanwhile.
 - Phones (up to 40rem wide), the user's wish: small names and tight pictures, and the groups as a column on the left, always there on the main page, behind a menu button on a cube's page.
+- Turns are shown at 4x the library's speed, without a choice, by the user's wish: do not add the speed box back unasked.
 - 74 puzzles in 8 groups. Real scrambles where cubing.js makes them, otherwise random turns, labelled so. It can draw 18
   more, which the user had removed: 8x8 and larger cubes, Royal and Emperor Pyraminx and Tetraminx, Teraminx to Yottaminx.
   Do not add them back.

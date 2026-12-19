@@ -154,7 +154,6 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 }
 button:disabled { opacity: .45; cursor: default; }
 .count { margin: 0 .5rem; font-variant-numeric: tabular-nums; }
-.speed { margin-left: auto; }
 .simulator .message { min-height: 1.5rem; margin-top: .5rem; }
 .setup { font-family: var(--mono); font-size: .85rem; color: var(--soft); overflow-wrap: break-word; }
 .moves { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem; max-height: 11rem; overflow-y: auto; }

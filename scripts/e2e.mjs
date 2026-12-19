@@ -188,6 +188,7 @@ try {
     assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.side-name')].map((x) => x.textContent)`), solid ? ['Front', 'Back'] : [], id);
     const start = await settled(undefined, 8); // the two views can appear one after the other
     assert.equal(await b.evaluate(`!!${$('#notes')} || /Notes|Turn it|More turns/.test(${$('main')}.innerText)`), false, id);
+    assert.deepEqual(await b.evaluate(`${player}.experimentalModel.tempoScale.get().then((speed) => [speed, !!${$('#speed')}])`), [4, false], `${id}: fast, without a choice`);
     assert.equal(await b.evaluate(`!!${$('.turns')}`), !turnable, `${id}: buttons only where dragging is not possible`);
     if (id === '1x1x3') { // its top only spins in place: neither a press nor the player's own handling may turn it
       const at = await spot(.254, .2);
@@ -495,7 +496,7 @@ try {
   assert.equal(await b.evaluate(`document.querySelectorAll('.history li').length`), 8);
   done('space only times, arrows only step, and the history opens in full');
 
-  await b.evaluate(`{ const s = ${$('#speed')}; s.value = '0.5'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await b.evaluate(`void (${player}.tempoScale = 0.5)`);
   await click('#reset');
   for (const step of ['U', 'L', 'R']) await make(step);
   await click('#moves li:first-child button');
@@ -503,7 +504,7 @@ try {
   assert.equal(await text('#play'), 'Pause');
   await spaceSolve(100);
   assert.equal(await text('#play'), 'Play', 'starting the timer pauses the simulator');
-  await b.evaluate(`{ const s = ${$('#speed')}; s.value = '4'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await b.evaluate(`void (${player}.tempoScale = 4)`);
   await click('#moves li:first-child button');
   assert.equal(await steps(), 'Step 1 of 3');
   await click('#play');
@@ -551,7 +552,7 @@ try {
     assert.equal((await arrows()).length, 0, how);
   }
   // While playing, taking hold of a block pauses. Afterwards space is still the timer's.
-  await b.evaluate(`{ const s = ${$('#speed')}; s.value = '0.5'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await b.evaluate(`void (${player}.tempoScale = 0.5)`);
   for (const step of ['U', 'L', 'R']) await make(step);
   await click('#moves li:first-child button'); await click('#play');
   const held = await grab(.265, .535);
@@ -563,7 +564,7 @@ try {
   await spaceSolve(100);
   assert.equal((await solves()).length, count + 1);
   assert.equal(await steps(), `Step ${kept + 1} of ${kept + 1}`);
-  await b.evaluate(`{ const s = ${$('#speed')}; s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await b.evaluate(`void (${player}.tempoScale = 4)`);
   // With a finger, on a phone.
   await size(390, 800, true);
   await b.send('Emulation.setTouchEmulationEnabled', { enabled: true });

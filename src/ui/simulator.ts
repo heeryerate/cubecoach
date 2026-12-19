@@ -80,7 +80,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
     const [{ TwistyPlayer }, kpuzzle] = await Promise.all([import('cubing/twisty'), kpuzzleFor(puzzle)]);
     if (signal.aborted) return;
     const player = new TwistyPlayer({
-      ...(puzzle.model ? { puzzle: puzzle.model as any } : { experimentalPuzzleDescription: puzzle.shape as any }), controlPanel: 'none', background: 'none', hintFacelets: 'none', viewerLink: 'none',
+      ...(puzzle.model ? { puzzle: puzzle.model as any } : { experimentalPuzzleDescription: puzzle.shape as any }), controlPanel: 'none', tempoScale: 4, background: 'none', hintFacelets: 'none', viewerLink: 'none',
       backView: puzzle.flat ? 'none' : 'side-by-side', visualization: puzzle.flat ? '2D' : 'PG3D',
       ...(puzzle.longitude === undefined ? {} : { cameraLongitude: puzzle.longitude }),
       cameraLatitudeLimit: 90, // the library stops at 35, which hides the top and bottom
@@ -200,8 +200,6 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
       if (!was) { playing = true; if (s.pos >= s.moves.length) jump(0); playOn(); }
       draw();
     } });
-    const speed = h('select', { id: 'speed', onchange: () => { player.tempoScale = Number(speed.value); } },
-      ...['0.5', '1', '2', '4'].map((v) => h('option', { value: v, selected: v === '1' }, `${v}×`)));
     const count = h('span', { class: 'count', id: 'count' });
     const solveButton = button(t('simSolve'), () => { void doSolve(); }, { id: 'solve' });
     const scrambleButton = button(t('simScramble'), () => { void doScramble(); }, { id: 'scramble-sim' });
@@ -241,7 +239,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
 
     root.append(
       h('div', { class: 'bar' }, scrambleButton, solveButton, button(t('simReset'), () => { s = fresh([], half); picture([]); }, { id: 'reset' }), extra?.()),
-      h('div', { class: 'bar' }, prev, play, next, count, h('label', { class: 'speed' }, t('simSpeed'), ' ', speed)),
+      h('div', { class: 'bar' }, prev, play, next, count),
       message, setup, list);
     // The timer, listening first, claims every key while it runs.
     addEventListener('keydown', (e) => {

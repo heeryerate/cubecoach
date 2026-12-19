@@ -61,7 +61,6 @@ const TEXT = {
   simNext: 'Next',
   simPlay: 'Play',
   simPause: 'Pause',
-  simSpeed: 'Speed',
   simCount: 'Step {at} of {of}',
   simNoMoves: 'No moves yet',
   simScrambled: 'Scrambled with:',
