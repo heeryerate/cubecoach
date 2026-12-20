@@ -75,16 +75,17 @@ describe('solving', () => {
   });
 });
 
-describe('all 74 puzzles', () => {
+describe('all 76 puzzles', () => {
   it('have ids of their own, and the first ones keep theirs, which saved times use', () => {
     const ids = PUZZLES.map((p) => p.id);
-    expect(ids).toHaveLength(74);
-    expect(new Set(ids).size).toBe(74);
+    expect(ids).toHaveLength(76);
+    expect(new Set(ids).size).toBe(76);
     expect(ids).toEqual(expect.arrayContaining(['333', '222', '444', '555', '666', '777', 'pyraminx', 'megaminx', 'skewb', 'square1']));
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
   });
   it('are listed in the order of their groups, square cubes before rectangular ones', () => {
-    expect(GROUPS.slice(0, 3)).toEqual(['cubes', 'other', 'boxes']);
+    expect(GROUPS.slice(0, 4)).toEqual(['cubes', 'other', 'shifters', 'boxes']);
+    expect(PUZZLES.filter((p) => p.group === 'shifters').map((p) => p.id)).toEqual(['square1', 'mirror-cube', 'mirror-4x4', 'gear-cube']);
     expect(PUZZLES.map((p) => p.group).filter((g, i, all) => g !== all[i - 1])).toEqual([...GROUPS]);
     expect(PUZZLES.filter((p) => p.group === 'others').map((p) => p.id)).toEqual(['clock', 'loopover']);
   });

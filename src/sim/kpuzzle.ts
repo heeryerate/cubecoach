@@ -3,6 +3,7 @@ import type { PuzzleGeometry } from 'cubing/puzzle-geometry';
 import type { PuzzleType } from '../puzzles';
 import { box } from './box';
 import { gearCube } from './gear';
+import { mirrorCube } from './mirror';
 import { redi } from './redi';
 import { slabCube } from './slabs';
 import { square1 } from './square1';
@@ -21,13 +22,15 @@ export function kpuzzleFor(type: PuzzleType): Promise<KPuzzle> {
   return k;
 }
 
-/** Boxes, and the forms of Square-1, Redi Cube and Void Cube, and the whole Gear Cube and 3x3x9 Cube, are made here. They join the library's own table, where its player looks them up. */
+/** Boxes, and the forms of Square-1, Redi Cube, Void Cube and the Mirror Cubes, and the whole Gear Cube and 3x3x9 Cube, are made here. They join the library's own table, where its player looks them up. */
 async function loaderOf(type: PuzzleType) {
   const { puzzles } = await import('cubing/puzzles');
   if (type.box) puzzles[type.model!] ??= box(type.box, type.keepsShape);
   if (type.id === 'square1') puzzles[type.model!] ??= square1(puzzles['square1']!);
   if (type.id === 'redi-cube') puzzles[type.model!] ??= redi(puzzles['redi_cube']!);
   if (type.id === 'void-cube') puzzles[type.model!] ??= voidCube(puzzles['3x3x3']!);
+  if (type.id === 'mirror-cube') puzzles[type.model!] ??= mirrorCube(puzzles['3x3x3']!, 3);
+  if (type.id === 'mirror-4x4') puzzles[type.model!] ??= mirrorCube(puzzles['4x4x4']!, 4);
   if (type.id === 'gear-cube') puzzles[type.model!] ??= gearCube();
   if (type.id === 'cubic-3x3x9') puzzles[type.model!] ??= slabCube();
   return puzzles[type.model!]!;

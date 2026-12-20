@@ -14,7 +14,7 @@ function sizePicker(): HTMLElement {
   const open = h('button', { type: 'submit' }, t('boxOpen')), note = h('span', { class: 'note', role: 'status' });
   const check = () => { open.disabled = !id(); note.textContent = id() ? '' : t('boxSingle'); };
   return h('form', { class: 'sizes', onsubmit: (e: Event) => { e.preventDefault(); const to = id(); if (to) location.hash = `#/collection/${to}`; } },
-    h('span', {}, t('boxSize')), sides[0]!, '×', sides[1]!, '×', sides[2]!, open, note);
+    h('span', {}, t('boxSize')), h('span', { class: 'size' }, sides[0]!, '×', sides[1]!, '×', sides[2]!), open, note);
 }
 
 /** The collection: every puzzle, by group. */
@@ -30,8 +30,8 @@ export function homePage(store: Store, signal: AbortSignal): HTMLElement {
     return el;
   };
   const groups = GROUPS.map((g) => h('section', { 'data-group': g }, h('h2', {}, t(`group_${g}`)),
-    ...(g === 'boxes' ? [sizePicker()] : []),
-    h('ul', { class: 'types' }, ...PUZZLES.filter((p) => p.group === g).map((p) => h('li', {}, puzzleLink(p, line(p)))))));
+    h('ul', { class: 'types' }, ...PUZZLES.filter((p) => p.group === g).map((p) => h('li', {}, puzzleLink(p, line(p))))),
+    ...(g === 'boxes' ? [sizePicker()] : [])));
 
   function refresh(): void {
     let solves: Solve[] = [];

@@ -3,7 +3,7 @@ import { boxTurns, changesShape, KEEPING, MAX_SIDE, type Size } from './sim/box'
 /** Turns, in groups. Every entry is one step in the library's notation. */
 export interface Turns { main: string[]; wide?: string[]; inner?: string[]; whole?: string[] }
 
-export const GROUPS = ['cubes', 'other', 'boxes', 'pyramids', 'dodecahedra', 'octahedra', 'icosahedra', 'others'] as const;
+export const GROUPS = ['cubes', 'other', 'shifters', 'boxes', 'pyramids', 'dodecahedra', 'octahedra', 'icosahedra', 'others'] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** The one puzzle list, in the order shown. The solve history refers to these ids: never rename one. */
@@ -85,13 +85,10 @@ export const PUZZLES: readonly PuzzleType[] = [
 
   { id: 'skewb', group: 'other', name: 'Skewb', event: 'skewb', model: 'skewb',
     turns: { main: ['U', 'L', 'R', 'B', 'F', 'D', 'UL', 'UR'] }, solver: 'own' },
-  { id: 'square1', group: 'other', name: 'Square-1', event: 'sq1', model: 'square1-solid', // its form is made here: see sim/square1.ts
-    turns: { main: ['(1, 0)', '(0, 1)', 'E', '/'] }, longitude: 30 },
   { id: 'redi-cube', group: 'other', name: 'Redi Cube', event: 'redi_cube', model: 'redi_cube-solid', // its form is made here: see sim/redi.ts
     turns: { main: ['F', 'R', 'B', 'L', 'U', 'UR', 'UL', 'D'], whole: ['x', 'y'] }, longitude: 30 },
   { id: 'void-cube', group: 'other', name: 'Void Cube', event: '333', model: 'void_cube', // a 3x3x3 without centres: see sim/void.ts
     turns: { main: FACES, inner: ['M', 'E', 'S'] }, solver: 'own', longitude: 30 },
-  { id: 'gear-cube', group: 'other', name: 'Gear Cube', model: 'gear_cube', turns: { main: FACES }, solver: 'general', longitude: 30 }, // see sim/gear.ts
   { id: 'cubic-3x3x9', group: 'other', name: '3x3x9 Cube', model: 'cubic-3x3x9', // nine thin layers, as high as wide: see sim/slabs.ts
     turns: { main: FACES, inner: ['M', 'E', 'S', 'u', '2u', '3u', '4u', '5d', '4d', '3d', '2d', 'd'] }, longitude: 30 },
   shape('master-skewb', 'other', "Master Skewb", 'c v 0.275'),
@@ -105,6 +102,14 @@ export const PUZZLES: readonly PuzzleType[] = [
   shape('2x2-little-chop', 'other', "2x2 + Little Chop", 'c f 0 e 0'),
   shape('dino-little-chop', 'other', "Dino + Little Chop", 'c v 0.577350269189626 e 0'),
   shape('2x2-dino-little-chop', 'other', "2x2 + Dino + Little Chop", 'c f 0 v 0.577350269189626 e 0'),
+
+  // Cubes when solved, but not after every turn.
+  { id: 'square1', group: 'shifters', name: 'Square-1', event: 'sq1', model: 'square1-solid', // its form is made here: see sim/square1.ts
+    turns: { main: ['(1, 0)', '(0, 1)', 'E', '/'] }, longitude: 30 },
+  { id: 'mirror-cube', group: 'shifters', name: 'Mirror Cube', event: '333', model: 'mirror_cube_3', // a 3x3x3 of unlike sizes: see sim/mirror.ts
+    turns: { main: FACES, inner: ['M', 'E', 'S'] }, solver: 'own', longitude: 30 },
+  { id: 'mirror-4x4', group: 'shifters', name: '4x4 Mirror Cube', event: '444', model: 'mirror_cube_4', turns: { main: FACES, inner: layers('2_') }, longitude: 30 },
+  { id: 'gear-cube', group: 'shifters', name: 'Gear Cube', model: 'gear_cube', turns: { main: FACES }, solver: 'general', longitude: 30 }, // see sim/gear.ts
 
   // Any other size has a page too: see puzzleById.
   boxType(1, 3, 3), boxType(2, 2, 3), boxType(2, 2, 4), boxType(2, 3, 3), boxType(2, 3, 4),
