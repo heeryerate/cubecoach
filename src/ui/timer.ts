@@ -7,6 +7,7 @@ import { formatSolve, formatTime, summarize, type Penalty } from '../timer/stats
 import { unreadableWarning } from './backup';
 import { h } from './dom';
 import { someFull } from './fullscreen';
+import { scrambledView, type ScrambledView } from './scrambled';
 import { menuOpen } from './tabs';
 
 const SHOWN = 5;
@@ -31,6 +32,23 @@ export function timerPanel(store: Store, { type, signal }: TimerOptions): HTMLEl
     draw();
   } });
 
+  // ---- the scrambled puzzle, locked, shown only when asked for
+  const place = h('div', { class: 'scrambled-place' });
+  let shown: { view: ScrambledView; end: AbortController } | undefined;
+  function showScrambled(on: boolean): void {
+    if (on === !!shown) return;
+    if (shown) { shown.end.abort(); shown = undefined; place.replaceChildren(); return; }
+    const end = new AbortController();
+    signal.addEventListener('abort', () => end.abort(), { signal: end.signal });
+    shown = { view: scrambledView(type, end.signal), end };
+    place.replaceChildren(shown.view.el);
+    shown.view.show(scramble);
+  }
+  const showBox = h('input', { type: 'checkbox', id: 'show-scrambled', checked: store.settings().showScrambled === true, onchange: () => {
+    store.saveSettings({ showScrambled: showBox.checked });
+    showScrambled(showBox.checked);
+  } });
+
   // ---- scramble
   const scrambleText = h('p', { class: 'scramble', id: 'scramble' });
   const scrambleButton = h('button', { type: 'button', id: 'new-scramble', onclick: () => nextScramble() });
@@ -38,12 +56,14 @@ export function timerPanel(store: Store, { type, signal }: TimerOptions): HTMLEl
   function nextScramble(): void {
     const mine = ++request;
     scramble = undefined;
+    shown?.view.show(undefined);
     scrambleButton.textContent = t('newScramble');
     scrambleText.className = 'scramble message';
     scrambleText.textContent = t('scrambling');
     scrambler.next(type).then((text) => {
       if (mine !== request) return; // a newer one was asked for
       scramble = text;
+      shown?.view.show(text);
       scrambleText.className = 'scramble' + (text.length > 250 ? ' long' : '');
       scrambleText.textContent = text;
     }, () => {
@@ -188,11 +208,13 @@ export function timerPanel(store: Store, { type, signal }: TimerOptions): HTMLEl
   }
 
   nextScramble();
+  showScrambled(showBox.checked);
   refresh();
   draw();
   return h('section', { class: 'timer', id: 'timer', 'aria-label': t('timer') },
     !type.event && h('p', { class: 'soft' }, t('simRandom')),
     scrambleText,
-    h('div', { class: 'controls' }, scrambleButton, h('label', { class: 'check' }, inspect, t('inspection'))),
-    pad, status, warning, figures, history);
+    h('div', { class: 'controls' }, scrambleButton, h('label', { class: 'check' }, inspect, t('inspection')),
+      h('label', { class: 'check' }, showBox, t('showScrambled'))),
+    place, pad, status, warning, figures, history);
 }

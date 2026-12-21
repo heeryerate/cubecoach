@@ -21,6 +21,9 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - Sharing a scramble: "Copy link" gives `#/collection/<id>?s=<scramble>`, with `&n=<N>` for a challenge and `&shape=keep` for a box keeping
   its shape (for that visit only, not saved). Opening it is the import; nothing is stored on a server. A scramble that does not fit the puzzle is
   refused (`fits`). This is not the export/import of times the user rejected below: that stays out.
+- The timer page can show the puzzle as the scramble leaves it (a later todo item, same day): front and back side by side, as in the simulator,
+  turned around by dragging but locked, so no layer turns (`src/ui/scrambled.ts`). Behind the checkbox "Show scrambled puzzle", **off at first**
+  (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.
 - The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
 
 ## Decisions made by the user (2026-12-18)
@@ -106,11 +109,12 @@ Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
   general search, in a worker that is stopped at the time limit), `drag.ts` (which turns move a sticker, and in which direction
   on the screen; worked out from the puzzle's geometry, not per puzzle), `square1.ts` (the form of Square-1 in space, and blocked slices, which cubing.js does not check),
   `redi.ts` and `void.ts` (the forms of Redi Cube and Void Cube, on what they share, `blocks.ts`), `mirror.ts` (the form of the Mirror Cubes, which changes), `gear.ts` (the whole Gear Cube: pieces, turns, form and search), `slabs.ts` (the 3x3x9 Cube: the same, and its scramble).
-- `src/ui/home.ts`: the main page. `src/ui/timer-page.ts`: the timer (`#/timer/<id>`), around `timer.ts`. `src/ui/cube.ts`: a cube's page
+- `src/ui/home.ts`: the main page. `src/ui/timer-page.ts`: the timer (`#/timer/<id>`), around `timer.ts`, which can show `scrambled.ts`
+  (the locked scrambled puzzle; it makes its player with the simulator's `makePlayer`, so both draw every puzzle alike). `src/ui/cube.ts`: a cube's page
   (`#/collection/<id>?s=…`, and `shareLink`): `simulator.ts` (also challenge mode and Copy link),
   `dragging.ts` (pointer events and arrows), `box-view.ts` (draws the rectangular cubes, Square-1, Redi Cube, Void Cube, Mirror Cube, Gear Cube and 3x3x9 Cube with three.js),
   and the strip of nearby puzzles. `src/ui/backup.ts`: only the warning about unreadable times.
-- Keys: on the timer page space is the timer's, and it claims every key while it runs. On a cube page left and right arrows step the simulator.
+- Keys: on the timer page space is the timer's, and it claims every key while it runs. The scrambled puzzle there takes no keys; dragging it only turns the view. On a cube page left and right arrows step the simulator.
 - `src/text.ts` holds the interface text; `src/ui/` the pages.
 
 ## Adding a puzzle

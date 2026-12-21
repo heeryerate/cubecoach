@@ -65,4 +65,11 @@ describe('challenge progress', () => {
     store.saveSettings({ timerPuzzle: 'skewb' });
     expect(store.settings()).toEqual({ inspection: false, breakShape: true, timerPuzzle: 'skewb' });
   });
+  it('keeps whether the timer shows the scrambled puzzle; off unless saved', () => {
+    expect(store.settings().showScrambled).toBeUndefined();
+    store.saveSettings({ showScrambled: true });
+    expect(store.settings().showScrambled).toBe(true);
+    store.saveSettings({ showScrambled: false });
+    expect(store.settings()).toEqual({ inspection: false, breakShape: true, showScrambled: false });
+  });
 });

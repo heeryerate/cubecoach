@@ -97,6 +97,7 @@ export class Store {
       inspection: saved.inspection === true,
       breakShape: saved.breakShape !== false,
       ...(typeof saved.timerPuzzle === 'string' ? { timerPuzzle: saved.timerPuzzle } : {}),
+      ...(typeof saved.showScrambled === 'boolean' ? { showScrambled: saved.showScrambled } : {}),
     };
   }
   saveSettings(change: Partial<Settings>): void {
@@ -105,4 +106,4 @@ export class Store {
 }
 
 /** `breakShape`: turns may bring a rectangular cube out of its shape. `timerPuzzle`: the puzzle last chosen on the timer page. */
-export interface Settings { inspection: boolean; breakShape: boolean; timerPuzzle?: string }
+export interface Settings { inspection: boolean; breakShape: boolean; timerPuzzle?: string; showScrambled?: boolean }

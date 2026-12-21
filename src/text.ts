@@ -3,6 +3,8 @@ const TEXT = {
   timer: 'Timer',
   collection: 'Collection',
   inspection: '15 s inspection',
+  showScrambled: 'Show scrambled puzzle',
+  scrambledPuzzle: 'The puzzle as the scramble leaves it',
   scrambling: 'Preparing a scramble…',
   scrambleFailed: 'No scramble could be made. You can still time a solve.',
   retry: 'Try again',

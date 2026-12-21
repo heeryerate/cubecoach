@@ -192,6 +192,10 @@ button:disabled { opacity: .45; cursor: default; }
 .moves [aria-current] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .moves .divider { flex: 0 0 100%; font-weight: 650; font-size: .9rem; padding-top: .4rem; }
 .drag-hint { color: var(--soft); font-size: .9rem; margin-top: .4rem; }
+/* The timer's scrambled puzzle: turned around by dragging, never turned itself */
+.scrambled-view { margin-bottom: .75rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+.scrambled-view:not([data-shown]) twisty-player { visibility: hidden; }
+.scrambled-view .waiting { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: var(--soft); }
 .turns { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1rem; }
 .turns .check { margin-left: .5rem; }
 .turns button { font-family: var(--mono); min-width: 3.25rem; }

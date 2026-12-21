@@ -562,6 +562,49 @@ try {
   await click('.history > button');
   assert.equal(await b.evaluate(`document.querySelectorAll('.history li').length`), 8);
   await size(390, 800, true); await noSideScroll('timer page on a phone'); await shot('timer-phone'); await size(1200, 850);
+
+  // The scrambled puzzle on the timer page: off at first, then as the scramble leaves it; turned around by dragging, never turned itself.
+  const ref = $('.scrambled-view[data-shown] twisty-player');
+  const refSetup = () => b.evaluate(`${ref}.experimentalModel.setupAlg.get().then((a) => a.alg.toString())`);
+  const refAngle = () => b.evaluate(`${ref}.experimentalModel.twistySceneModel.orbitCoordinates.get().then((o) => [Math.round(o.latitude), Math.round(o.longitude)])`);
+  const quiet = (where) => assert.deepEqual(b.problems, [], where);
+  assert.deepEqual(await b.evaluate(`[${$('#show-scrambled')}.checked, document.querySelectorAll('twisty-player').length]`), [false, 0], 'off at first');
+  await click('#show-scrambled');
+  await b.until(`!!${ref} && ${scrambleReady}`, 60000);
+  await b.until(`${ref}.experimentalModel.setupAlg.get().then((a) => a.alg.toString() === ${$('#scramble')}.textContent.trim().split(/\\s+/).join(' '))`, 10000);
+  assert.ok((await refSetup()).split(' ').length >= 15, 'the whole scramble');
+  assert.equal(await b.evaluate(`!!${$('.scrambled-view.turnable')} || !!${$('.arrows')} || !!${$('#moves')}`), false, 'nothing to turn with');
+  const firstAngle = await refAngle(), firstSetup = await refSetup();
+  const refAt = await spot(.25, .5);
+  await press("mousePressed", refAt); await pull(refAt, { x: 1, y: .4 }, 120); await press("mouseReleased", refAt);
+  await b.until(`${ref}.experimentalModel.twistySceneModel.orbitCoordinates.get().then((o) => Math.round(o.longitude) !== ${firstAngle[1]})`, 5000);
+  assert.equal(await refSetup(), firstSetup, 'a drag turns the view, not the puzzle');
+  assert.equal(await b.evaluate(`${ref}.experimentalModel.alg.get().then((a) => a.alg.toString())`), '', 'and makes no move');
+  assert.equal(await b.evaluate(`${$('#pad')}.dataset.phase`), 'idle', 'nor starts the clock');
+  await settled(); await shot('timer-scrambled');
+  quiet('shown and turned around');
+  await click('#new-scramble'); // as after a solve
+  await b.until(`${scrambleReady} && ${$('#scramble')}.textContent.trim().split(/\\s+/).join(' ') !== ${JSON.stringify(firstSetup)}`, 30000);
+  await b.until(`!!${ref} && ${ref}.experimentalModel.setupAlg.get().then((a) => a.alg.toString() === ${$('#scramble')}.textContent.trim().split(/\\s+/).join(' '))`, 10000);
+  quiet('the next scramble');
+  await b.send('Page.reload');
+  await b.until(`${$('#show-scrambled')}?.checked && !!${ref} && ${scrambleReady}`, 60000);
+  await size(390, 800, true); await noSideScroll('timer page with the scrambled puzzle on a phone'); await settled(); await shot('timer-scrambled-phone'); await size(1200, 850);
+  await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await shot('timer-scrambled-dark');
+  await b.send('Emulation.setEmulatedMedia', { features: [] });
+  for (const id of ['3x4x5-box', 'square1', 'clock']) {
+    await go('timer/' + id, `!!${ref} && ${scrambleReady}`);
+    await b.until(`${ref}.experimentalModel.setupAlg.get().then((a) => a.alg.toString().length > 0)`, 10000);
+    await settled(); await shot('timer-scrambled-' + id);
+    quiet(id);
+  }
+  await go('timer/333', `!!${ref}`);
+  await click('#show-scrambled');
+  assert.equal(await b.evaluate(`document.querySelectorAll('twisty-player').length`), 0, 'off again: gone');
+  quiet('turned off');
+  assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem('cubecoach:settings')).showScrambled`), false);
+  done('the scrambled puzzle on the timer page, locked');
   // On a cube page arrows step, also right after a click in the simulator, and space does nothing.
   await go('collection/333', $('.view.turnable'));
   await settled(undefined, 8);

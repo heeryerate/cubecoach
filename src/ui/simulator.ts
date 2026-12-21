@@ -1,4 +1,5 @@
-import type { KPattern } from 'cubing/kpuzzle';
+import type { KPattern, KPuzzle } from 'cubing/kpuzzle';
+import type { TwistyPlayer } from 'cubing/twisty';
 import { t } from '../text';
 import type { PuzzleType, Turns } from '../puzzles';
 import { loopoverArrows, LOOPOVER, solidOf, type Arrow, type Solid } from '../sim/drag';
@@ -54,6 +55,32 @@ function search(id: string, alg: string, stop: AbortSignal): Promise<string> {
   });
 }
 
+/**
+ * The library's player for this puzzle, put in `view`, with the puzzles drawn here drawn, and its two views named; and the puzzle's
+ * pieces and moves. Undefined if the page was left meanwhile.
+ */
+export async function makePlayer(puzzle: PuzzleType, view: HTMLElement, signal: AbortSignal): Promise<[TwistyPlayer, KPuzzle] | undefined> {
+  // Large, and only needed here. The puzzles made here must be in the library's table before the player asks for them.
+  const [{ TwistyPlayer }, kpuzzle] = await Promise.all([import('cubing/twisty'), kpuzzleFor(puzzle)]);
+  if (signal.aborted) return undefined;
+  const player = new TwistyPlayer({
+    ...(puzzle.model ? { puzzle: puzzle.model as any } : { experimentalPuzzleDescription: puzzle.shape as any }), controlPanel: 'none', tempoScale: 4, background: 'none', hintFacelets: 'none', viewerLink: 'none',
+    backView: puzzle.flat ? 'none' : 'side-by-side', visualization: puzzle.flat ? '2D' : 'PG3D',
+    ...(puzzle.longitude === undefined ? {} : { cameraLongitude: puzzle.longitude }),
+    cameraLatitudeLimit: 90, // the library stops at 35, which hides the top and bottom
+  });
+  view.replaceChildren(player);
+  if (!puzzle.flat) view.append(h('span', { class: 'side-name' }, t('simFront')), h('span', { class: 'side-name back' }, t('simBack')));
+  const drawing = puzzle.box ? boxDrawing(puzzle.box, !!puzzle.keepsShape) : OWN[puzzle.id]?.drawing;
+  if (drawing) {
+    drawOwn(player, drawing, signal).catch((e) => {
+      console.error(e);
+      if (!signal.aborted) view.replaceChildren(h('p', {}, t('simFailed')));
+    });
+  }
+  return [player, kpuzzle];
+}
+
 export interface Simulator { el: HTMLElement }
 /** A scramble from a shared link. `turns`: a challenge of that many turns. */
 export interface Shared { scramble: string; turns?: number }
@@ -85,23 +112,9 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
   return { el: root };
 
   async function start(): Promise<void> {
-    // Large, and only needed here.
-    const [{ TwistyPlayer }, kpuzzle] = await Promise.all([import('cubing/twisty'), kpuzzleFor(puzzle)]);
-    if (signal.aborted) return;
-    const player = new TwistyPlayer({
-      ...(puzzle.model ? { puzzle: puzzle.model as any } : { experimentalPuzzleDescription: puzzle.shape as any }), controlPanel: 'none', tempoScale: 4, background: 'none', hintFacelets: 'none', viewerLink: 'none',
-      backView: puzzle.flat ? 'none' : 'side-by-side', visualization: puzzle.flat ? '2D' : 'PG3D',
-      ...(puzzle.longitude === undefined ? {} : { cameraLongitude: puzzle.longitude }),
-      cameraLatitudeLimit: 90, // the library stops at 35, which hides the top and bottom
-    });
-    view.replaceChildren(player);
-    const drawing = puzzle.box ? boxDrawing(puzzle.box, !!puzzle.keepsShape) : OWN[puzzle.id]?.drawing;
-    if (drawing) {
-      drawOwn(player, drawing, signal).catch((e) => {
-        console.error(e);
-        if (!signal.aborted) view.replaceChildren(h('p', {}, t('simFailed')));
-      });
-    }
+    const made = await makePlayer(puzzle, view, signal);
+    if (!made || signal.aborted) return;
+    const [player, kpuzzle] = made;
 
     const turns: Turns = turnsOf(puzzle, kpuzzle), half = halfTurns(turns, kpuzzle);
     let s: Session = fresh([], half);
@@ -388,7 +401,6 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         view.after(h('p', { class: 'drag-hint' }, t('simDragFlat')));
       }
       if (puzzle.flat) { if (puzzle.id !== 'loopover') addButtons(); return; }
-      view.append(h('span', { class: 'side-name' }, t('simFront')), h('span', { class: 'side-name back' }, t('simBack')));
       const hint = h('p', { class: 'drag-hint' }, t('simDrag'));
       view.after(hint);
       const { orbitCoordinates, orbitCoordinatesRequest } = player.experimentalModel.twistySceneModel;
