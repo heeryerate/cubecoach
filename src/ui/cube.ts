@@ -43,7 +43,7 @@ export function shareLink(type: PuzzleType, scramble: string, turns?: number): s
 export function sharedIn(query: URLSearchParams): Shared | undefined {
   const scramble = query.get('s')?.trim(), n = Number(query.get('n'));
   if (!scramble) return undefined;
-  return { scramble, turns: Number.isInteger(n) && n >= CHALLENGE_TURNS.min && n <= CHALLENGE_TURNS.max ? n : undefined };
+  return { scramble, turns: CHALLENGE_TURNS.includes(n) ? n : undefined };
 }
 
 /** The simulator, and below it the way to the other puzzles. The timer has a page of its own. */

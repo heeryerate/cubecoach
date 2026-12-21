@@ -14,7 +14,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   the puzzle (the last one is remembered, `settings().timerPuzzle`); times stay per puzzle, all earlier times kept, and the main page still shows
   the best time per puzzle. A box that can change shape is offered twice in the picker, the second time "keeping its shape" (`3x4x5-box`).
   Cube pages have no timer, so space does nothing there.
-- Challenge mode, on every simulator (all 76): a scramble of exactly N random turns, N from 2 to 30, each a turn the simulator can make
+- Challenge mode, on every simulator (all 76): a scramble of exactly N random turns, N one of 2-10, 12-20 by twos, 25-50 by fives (the user's list, `CHALLENGE_TURNS`; was 2-30), each a turn the simulator can make
   (`challengeScramble`). Solving one by one's own turns counts once per scramble; after Solve it does not count. **3** solves of N mark N as done
   (the user's choice: "at least 3"). Progress is kept on the device, `cubecoach:challenge`. In a challenge Reset goes back to the scramble and
   Scramble becomes Rescramble (same N); Previous and Next are undo and redo.
@@ -29,6 +29,10 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   on its side); undo, redo and Reset as icons, named on hover and for screen readers. Play, the step count, Copy link, Challenge, the scramble
   and the move list wait until full screen ends. The message still shows in the row. Clock keeps its turn buttons, as it cannot be dragged.
   The library's own framing leaves the room around the puzzle for dragging the view.
+- The design (a later todo item, same day), the user's choice: CubeCoach's own look, polished, not a sibling app's; the system font, tuned.
+  Buttons are filled (`--fill`, hover `--fill-2`), rounded, no outline; the main action of a page (Scramble, New scramble) is `--accent`;
+  cards (view, pad, challenge, figures, history, tiles on hover) have 14px corners, a hairline and `--lift`. Use these tokens for new controls.
+  The group tabs keep normal weight, or they no longer fit in one row at 1440px. Shown first as a sample on the 3x3's page, then approved.
 - The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
 
 ## Decisions made by the user (2026-12-18)

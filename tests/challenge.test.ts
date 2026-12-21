@@ -11,7 +11,7 @@ const all = PUZZLES.flatMap((p) => (p.changesShape ? [p, keepingShape(p)] : [p])
 describe('challenge scrambles', () => {
   it.each(all.map((p) => [p.id, p] as const))('%s: exactly so many turns, possible on it, not solved', async (_, type) => {
     const k = await kpuzzleFor(type);
-    for (const n of [2, 3, 7, 30]) {
+    for (const n of [2, 3, 7, 30, 50]) {
       const scramble = await challengeScramble(type, n);
       expect(steps(scramble), scramble).toHaveLength(n);
       expect(isSolved(k.defaultPattern().applyAlg(scramble)), scramble).toBe(false);
@@ -48,5 +48,7 @@ describe('shared scrambles', () => {
     expect(query(kept).get('shape')).toBe('keep');
     expect(sharedIn(new URLSearchParams('n=5'))).toBeUndefined();
     expect(sharedIn(new URLSearchParams('s=R&n=99'))).toEqual({ scramble: 'R', turns: undefined });
+    expect(sharedIn(new URLSearchParams('s=R&n=11'))).toEqual({ scramble: 'R', turns: undefined }); // not offered
+    expect(sharedIn(new URLSearchParams('s=R&n=50'))).toEqual({ scramble: 'R', turns: 50 });
   });
 });

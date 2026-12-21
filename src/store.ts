@@ -16,7 +16,8 @@ const VERSION = 1;
 export type Progress = Record<number, number>;
 /** Solves of one number of turns that mark it as done. */
 export const DONE_AFTER = 3;
-export const CHALLENGE_TURNS = { min: 2, max: 30 } as const;
+/** The numbers of turns a challenge offers (the user's choice): every one up to 10, then by twos up to 20, then by fives up to 50. */
+export const CHALLENGE_TURNS: readonly number[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 45, 50];
 
 const isProgress = (x: any): x is Progress => !!x && typeof x === 'object' && !Array.isArray(x) &&
   Object.entries(x).every(([n, k]) => /^\d+$/.test(n) && Number.isInteger(k) && (k as number) >= 0);

@@ -239,8 +239,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     /** The fewest turns not yet done. */
     const nextTurns = (): number => {
       readProgress();
-      for (let n: number = CHALLENGE_TURNS.min; n <= CHALLENGE_TURNS.max; n++) if ((progress[n] ?? 0) < DONE_AFTER) return n;
-      return CHALLENGE_TURNS.max;
+      return CHALLENGE_TURNS.find((n) => (progress[n] ?? 0) < DONE_AFTER) ?? CHALLENGE_TURNS.at(-1)!;
     };
     async function doChallenge(turns: number): Promise<void> {
       const mine = job;
@@ -302,8 +301,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       if (challengeBox.checked) void doChallenge(nextTurns());
       else challenge = undefined;
     }) });
-    const turnChoices = Array.from({ length: CHALLENGE_TURNS.max - CHALLENGE_TURNS.min + 1 }, (_, i) => i + CHALLENGE_TURNS.min)
-      .map((n) => button(String(n), () => { void doChallenge(n); }, { 'data-turns': String(n) }));
+    const turnChoices = CHALLENGE_TURNS.map((n) => button(String(n), () => { void doChallenge(n); }, { 'data-turns': String(n) }));
     const challengeNow = h('p', { class: 'challenge-now', id: 'challenge-now' });
     const challengeRow = h('div', { class: 'challenge', hidden: true }, h('p', { class: 'soft' }, t('challengeTurns')), h('div', { class: 'turn-counts' }, ...turnChoices), challengeNow);
     function drawChallenge(): void {
