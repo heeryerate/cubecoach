@@ -24,6 +24,11 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - The timer page can show the puzzle as the scramble leaves it (a later todo item, same day): front and back side by side, as in the simulator,
   turned around by dragging but locked, so no layer turns (`src/ui/scrambled.ts`). Behind the checkbox "Show scrambled puzzle", **off at first**
   (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.
+- Full screen (a later todo item, same day): the puzzle as large as fits, Front and Back both, side by side or one above the other (the user's
+  choice). Only undo (Previous), redo (Next), Reset, Scramble and Solve stay, small, in one row along the bottom (a column at the right on a phone
+  on its side); undo, redo and Reset as icons, named on hover and for screen readers. Play, the step count, Copy link, Challenge, the scramble
+  and the move list wait until full screen ends. The message still shows in the row. Clock keeps its turn buttons, as it cannot be dragged.
+  The library's own framing leaves the room around the puzzle for dragging the view.
 - The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
 
 ## Decisions made by the user (2026-12-18)
@@ -65,7 +70,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   are not square make half turns only. That mode is a puzzle type of its own (`3x4x5-box`), so its times are kept apart; the main page shows the
   default mode's. A gold highlight of these cubes was removed: the user found it too outstanding.
 - The group `other` is called Square cubes and comes before the rectangular ones. Its id stays, as addresses use it. TriQuad and Melinda's 2x2x2x2 were removed at the user's wish: do not add them back unasked.
-- Every simulator can fill the screen (`src/ui/fullscreen.ts`), with its buttons; where the browser has no full screen for pages, it fills the window.
+- Every simulator can fill the screen (`src/ui/fullscreen.ts`), with a few small buttons (see 2026-12-21); where the browser has no full screen for pages, it fills the window.
 - Phones (up to 40rem wide), the user's wish: small names and tight pictures, and the groups as a column on the left, always there on the main page, behind a menu button on a cube's page.
 - Under the pointer a puzzle's picture is a scrambled one, also in the strip below a cube (`src/ui/pictures.ts`), the user's wish. Loaded when the pointer comes to its list; not on devices without hover.
 - The group tabs are small plain text, all in sight: beside the title from 80rem, below it on narrower windows, in two rows up to 61rem. The user found boxes that ran off the edge too crowded.

@@ -809,6 +809,22 @@ try {
   { const at = await spot(.01, .97); await press('mousePressed', at); await pull(at, { x: .8, y: -.6 }, 60); await press('mouseReleased', at); }
   await still(); await wait(500); // the view swings on a little
   const small = await sizeOf('.view'), turnedTo = await angle();
+  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#solve', '.full-screen'], WAITING = ['#play', '#count', '#moves', '.setup', '#share', '#challenge', '.drag-hint'];
+  /** In full screen: the views take nearly all of it, and only small undo, redo, Reset, Scramble, Solve and Exit are in sight. */
+  const fullLooks = async (name, side = false) => {
+    const [vw, vh] = await sizeOf('.view'), [w, h] = await b.evaluate('[innerWidth, innerHeight]');
+    assert.ok(side ? vw >= w * .7 && vh >= h * .9 : vh >= h * .8 && vw >= w * .95, `${name}: the puzzle takes the screen, ${vw}x${vh} of ${w}x${h}`);
+    assert.ok(await b.evaluate(`${JSON.stringify(KEPT)}.every((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.height > 0 && r.height <= 40 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })`), `${name}: small buttons in sight`);
+    assert.ok(await b.evaluate(`${JSON.stringify(WAITING)}.every((s) => document.querySelector(s).offsetParent === null)`), `${name}: the rest waits`);
+    assert.ok(await b.evaluate(`['#prev', '#next', '#reset'].every((s) => { const e = document.querySelector(s); return e.querySelector('.icon').getBoundingClientRect().width > 0 && e.querySelector('.label').offsetParent === null && e.getAttribute('aria-label') === e.title && e.title; })`), `${name}: icons, named`);
+  };
+  /** A drag in the empty space near the edge of a view turns the view, not the puzzle. */
+  const marginTurns = async (x, y) => {
+    const before = await angle(), made = await list();
+    const at = await spot(x, y); await press('mousePressed', at); await pull(at, { x: 1, y: 0 }, 80); await press('mouseReleased', at); await still();
+    assert.notDeepEqual(await angle(), before, 'the view turned');
+    assert.equal(await list(), made, 'and the puzzle did not');
+  };
   const dragBoth = async (stacked) => { // a drag in each view makes the turn on its arrow
     for (const [x, y] of stacked ? [[.5, .28], [.5, .78]] : [[.25, .6], [.75, .5]]) {
       const before = (await list()).split(' ').filter(Boolean), { at, list: found } = await grab(x, y), a = found[0];
@@ -823,6 +839,7 @@ try {
     await b.until(`${$('.view')}.clientWidth > ${small[0]} && ${$('.view')}.clientHeight > ${small[1] * 1.5}`, 5000);
     assert.equal(await text('.full-screen'), 'Exit full screen');
     await settled(undefined, 8);
+    await fullLooks(native ? 'wide' : 'window');
     await dragBoth(false);
     const made = await list(), at = await steps();
     await key('keyDown', 'ArrowLeft', 'ArrowLeft'); await key('keyUp', 'ArrowLeft', 'ArrowLeft'); await still();
@@ -841,15 +858,37 @@ try {
     await b.until(`${isFull} && ${$('.view')}.classList.contains('stacked') === ${stacked}`, 5000);
     await settled(undefined, 8);
     await dragBoth(stacked);
-    assert.ok(await b.evaluate(`['#scramble-sim', '#solve', '#prev', '#play', '#next', '.full-screen'].every((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })`), `${name}: the buttons are in sight`);
-    assert.ok((await sizeOf('.moves'))[1] >= 30, `${name}: the moves are in sight`);
-    assert.ok((await sizeOf('.full-screen'))[1] < 40, `${name}: the button has one line`);
+    await fullLooks(name, !stacked);
     await shot('full-' + name);
     if (name === 'phone-side') await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     if (name === 'phone-side') { await settled(undefined, 8); await shot('full-light'); await b.send('Emulation.setEmulatedMedia', { features: [] }); }
     if (stacked) { await mouse('.full-screen'); await b.until(`!${isFull} && !${$('.stacked')}`, 5000); await settled(undefined, 8); await dragBoth(false); }
   }
+  await mouse('.full-screen'); await b.until(`!${isFull}`); // the phone on its side was still full
   await size(1200, 850);
+  // The small buttons work in full screen, a drag beside the puzzle turns the view, and on leaving everything is back.
+  await mouse('.full-screen'); await b.until(isFull); await settled(undefined, 8);
+  await marginTurns(.02, .5); await marginTurns(.6, .04);
+  assert.ok(await b.evaluate(`${$('.reset-view')}.offsetParent !== null && ${$('.reset-view .label')}.offsetParent === null`), 'Reset view, as an icon');
+  await click('.reset-view'); await settled(undefined, 8);
+  await click('#reset'); await still(); assert.equal(await list(), '');
+  await dragBoth(false);
+  await click('#prev'); await still(); assert.equal(await steps(), 'Step 1 of 2');
+  await click('#next'); await still(); assert.equal(await steps(), 'Step 2 of 2');
+  await click('#reset'); await still(); assert.equal(await list(), '');
+  const setupBefore = await text('.setup');
+  await click('#scramble-sim'); await b.until(`${$('.setup')}.textContent !== ${JSON.stringify(setupBefore)} && !${$('#solve')}.disabled`, 30000);
+  await click('#solve'); await b.until(`${$('#solution-kind')} && !${$('#solve')}.disabled`, 60000);
+  // A message, as a solved challenge gives, shows in the row.
+  assert.ok(await b.evaluate(`(() => { const m = ${$('.message')}; m.textContent = 'Solved in challenge: 2 turns, 1 of 3.'; const r = m.getBoundingClientRect(), ok = m.offsetParent !== null && r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; m.textContent = ''; return ok; })()`), 'the message is in sight');
+  await fullLooks('after Solve');
+  await shot('full-solved');
+  await mouse('.full-screen'); await b.until(`!${isFull}`);
+  assert.ok(await b.evaluate(`${JSON.stringify(WAITING)}.every((s) => document.querySelector(s).offsetParent !== null) && ${$('#prev .label')}.offsetParent !== null && ${$('#prev .icon')}.getBoundingClientRect().width === 0`), 'all back, with words');
+  await go('collection/clock', `!!${$('.turns')}`);
+  await mouse('.full-screen'); await b.until(isFull);
+  assert.ok(await b.evaluate(`${$('.turns')}.offsetParent !== null`), 'Clock keeps its turn buttons');
+  await settled(undefined, 8); await shot('full-clock');
   await go('collection/loopover', $('.view.turnable')); // leaving the page ends it
   assert.equal(await b.evaluate(`!!${isFull} || !!${$('[inert]')}`), false);
   await mouse('.full-screen'); await b.until(isFull);

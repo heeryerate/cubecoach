@@ -22,6 +22,29 @@ import { gridHold, holderOf, solidHold, turnByDragging, viewsOf } from './draggi
 import { h } from './dom';
 import { fullScreenButton, stackViews } from './fullscreen';
 
+/** Small line drawings, 16 by 16, for the buttons that full screen shows as icons only. */
+const ICONS = {
+  prev: 'M5 3 2 6l3 3M2 6h7.5a3.5 3.5 0 0 1 0 7H6',
+  next: 'M11 3l3 3-3 3M14 6H6.5a3.5 3.5 0 0 0 0 7H10',
+  reset: 'M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.5 1v3.5H9',
+  view: 'M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M8 5.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5',
+} as const;
+/** Gives a button an icon, which only full screen shows in place of its words. Its name stays for hover and screen readers. */
+function withIcon<B extends HTMLElement>(button: B, icon: keyof typeof ICONS): B {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('icon');
+  path.setAttribute('d', ICONS[icon]);
+  svg.append(path);
+  const name = button.textContent ?? '';
+  button.replaceChildren(svg, h('span', { class: 'label' }, name));
+  button.classList.add('with-icon');
+  button.setAttribute('aria-label', name);
+  button.title = name;
+  return button;
+}
+
 /** Puzzles of one kind that are drawn here, not by the library. */
 const OWN: Record<string, { drawing: Drawing; solid(pattern: KPattern): Solid }> = {
   square1: { drawing: square1Drawing, solid: square1Solid }, 'redi-cube': { drawing: rediDrawing, solid: rediSolid },
@@ -262,7 +285,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       root.append(h('div', { class: 'turns' }, ...turnButtons.map(([b]) => b), h('label', { class: 'check' }, box, t('reverse'))));
     }
 
-    const prev = button(t('simPrev'), back, { id: 'prev' }), next = button(t('simNext'), () => forward(), { id: 'next' });
+    const prev = withIcon(button(t('simPrev'), back, { id: 'prev' }), 'prev'), next = withIcon(button(t('simNext'), () => forward(), { id: 'next' }), 'next');
     const play = h('button', { type: 'button', id: 'play', onclick: () => {
       const was = playing;
       stop(); busy = false; say('');
@@ -273,7 +296,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     const solveButton = button(t('simSolve'), () => { void doSolve(); }, { id: 'solve' });
     const scrambleButton = button(t('simScramble'), () => { void (challenge ? doChallenge(challenge.turns) : doScramble()); }, { id: 'scramble-sim' });
     // In a challenge, Reset goes back to the scramble.
-    const resetButton = button(t('simReset'), () => { s = fresh(challenge ? s.scramble : [], half); picture(applied(s)); }, { id: 'reset' });
+    const resetButton = withIcon(button(t('simReset'), () => { s = fresh(challenge ? s.scramble : [], half); picture(applied(s)); }, { id: 'reset' }), 'reset');
 
     const challengeBox = h('input', { type: 'checkbox', id: 'challenge', onchange: act(() => {
       if (challengeBox.checked) void doChallenge(nextTurns());
@@ -407,6 +430,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       const home = await orbitCoordinates.get();
       const reset = h('button', { type: 'button', class: 'reset-view', hidden: true,
         onclick: () => orbitCoordinatesRequest.set({ latitude: home.latitude, longitude: home.longitude }) }, t('simResetView'));
+      withIcon(reset, 'view');
       view.append(reset);
       const looked = (now: typeof home) => { reset.hidden = Math.hypot(now.latitude - home.latitude, now.longitude - home.longitude) < .5; };
       orbitCoordinates.addFreshListener(looked);
