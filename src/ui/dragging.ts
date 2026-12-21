@@ -7,7 +7,8 @@ export type Hold = (at: Point) => Held | undefined;
 
 const FAR_ENOUGH = 24, ARROW = 46; // pixels
 
-type View = { camera: Camera; canvas: HTMLCanvasElement };
+/** One of the player's two views: its camera, what it draws on, and how to have it drawn again. */
+export type View = { camera: Camera; canvas: HTMLCanvasElement; render(): void };
 type Vantage = Awaited<ReturnType<TwistyPlayer['experimentalCurrentVantages']>> extends Iterable<infer V> ? V : never;
 type Camera = Awaited<ReturnType<Vantage['camera']>>;
 
@@ -15,7 +16,7 @@ type Camera = Awaited<ReturnType<Vantage['camera']>>;
 export async function viewsOf(player: TwistyPlayer, signal: AbortSignal): Promise<View[]> {
   for (let i = 0; i < 400 && !signal.aborted; i++) {
     const found = [...await player.experimentalCurrentVantages()];
-    if (found.length === 2) return Promise.all(found.map(async (v) => ({ camera: await v.camera(), canvas: (await v.canvasInfo()).canvas })));
+    if (found.length === 2) return Promise.all(found.map(async (v) => ({ camera: await v.camera(), canvas: (await v.canvasInfo()).canvas, render: () => v.scheduleRender() })));
     await new Promise((r) => setTimeout(r, 50));
   }
   throw new Error('the player shows no front and back view');

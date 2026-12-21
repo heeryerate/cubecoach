@@ -26,7 +26,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.
 - Full screen (a later todo item, same day): the puzzle as large as fits, Front and Back both, side by side or one above the other (the user's
   choice). Only undo (Previous), redo (Next), Reset and Scramble stay, small (Solve was taken out later the same day; bookmarks were added), in one row along the bottom (a column at the right on a phone
-  on its side); undo, redo and Reset as icons, named on hover and for screen readers. Play, the step count, Copy link, Challenge, the scramble
+  on its side); undo, redo and Reset as icons, named on hover and for screen readers. Solve (with its Play), the step count, Copy link, Challenge, the scramble
   and the move list wait until full screen ends. The message still shows in the row. Clock keeps its turn buttons, as it cannot be dragged.
   The library's own framing leaves the room around the puzzle for dragging the view.
 - The design (a later todo item, same day), the user's choice: CubeCoach's own look, polished, not a sibling app's; the system font, tuned.
@@ -39,17 +39,25 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   Rescramble, Reset to an empty puzzle or a shared link clears them; a challenge's Reset keeps them. Not kept on a reload. In full screen they
   stay, small, without their ×.
 - On a phone (later the same day) a cube page has two rows of buttons, the user's choice: Scramble, Solve, Reset, Copy link, Challenge; then
-  undo, play, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Copy link,
-  Previous, Play, Next and Bookmark show as icons there (`withIcon`, named on hover and for screen readers). In full screen on a phone upright
+  undo, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Copy link,
+  Previous, Next and Bookmark show as icons there (`withIcon`, named on hover and for screen readers). In full screen on a phone upright
   the bookmarks have a row of their own. No hint under the puzzle ("Drag a block along an arrow…", also Loopover's): the user had it removed.
 - The controls under a puzzle (later the same day, the user's choice of three mock-ups): labelled groups, small capitals above each
-  (`group()` in `simulator.ts`): PUZZLE (Scramble, Solve, Reset, Copy link; Challenge at the right end of that row), STEPS (undo, play, redo,
+  (`group()` in `simulator.ts`): PUZZLE (Scramble, Solve, Reset, Copy link; Challenge at the right end of that row), STEPS (undo, redo,
   the count), BOOKMARKS (Bookmark, 1 2 3). Full screen has no Solve (the user: not needed there): one line of undo, redo, Reset, Scramble,
   Bookmark and 1 2 3, each bookmark with its ×, so it can be removed there too. On an upright phone Scramble is a shuffle icon there
   (`word-icon`); everywhere else it keeps its word.
 - A solved challenge goes on by itself (the user's wish, 2026-12-21), on the page and in full screen: the message is highlighted (`.message.win`,
   in full screen's bottom line), and after 1.5 s (`NEXT_AFTER`) a new scramble comes: the same N until N is done (3 solves), then the next N
   of `CHALLENGE_TURNS` (at 50, 50 again). Any action before then (Reset, a turn, a step, Rescramble) stops it. Not after Solve.
+- Three more todo items (later the same day), with the user's choices:
+  - The views turn freely (`src/ui/orbit.ts`): a drag beside the puzzle in **either** view rolls it like a ball, over the top too, to any view.
+    The two stay linked: the second always looks from the opposite side, so the labels Front and Back stay. The library's own dragging (which stops at
+    the top and bottom) is off; the cameras are set here. Also on the timer's scrambled puzzle. Reset view goes back to the start.
+  - Shorter messages in the line under the puzzle (and full screen's bottom line): "Scrambling…", "Solving…", "Solved! 5 turns: 2/3. Next one…",
+    "5 turns done! Next: 6.", "Link copied." and so on (`text.ts`; the timer page keeps its own wording).
+  - One Solve button, no Play button: Solve finds the solution and plays it at once; while it plays it reads Pause, with steps left to play Play
+    (also at the end of a solved list, from the start), at the end of an unsolved one Solve; nothing to do, greyed out. Still not in full screen.
 - No double-tap zoom on iPhone (the user's wish, 2026-12-21): `touch-action: manipulation` on `html`. Pinch zoom stays; do not set
   `user-scalable=no` or `maximum-scale` in the viewport.
 - The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
@@ -165,7 +173,8 @@ Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
   (`solver: 'general'`) passed 20 of 20 random positions on 8 small puzzles. It failed on Redi Cube, and timed out on the
   others, so those retrace. It can run without end: always stop its worker.
 - cubing.js lists scrambles for Loopover but refuses to make them, and then never answers. So it gets random turns.
-- Dragging reads the player's two cameras through `experimentalCurrentVantages`, which may change with `cubing`. If that fails, the
+- Dragging reads the player's two cameras through `experimentalCurrentVantages`, which may change with `cubing`. `orbit.ts` also sets them there,
+  after the library's own coordinates change (it sets its cameras again then); `data-facing` on the view tells the tests where they look from. If that fails, the
   page shows turn buttons instead. A Megaminx centre only spins in place, so it has no arrows.
 - Square-1 has the model id `square1-solid`: the library always draws `square1` flat. Its wedges have nine orientations, for which the
   library's sticker masks fail, so `square1.ts` brings its own. It also adds to the

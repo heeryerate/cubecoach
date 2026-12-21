@@ -261,6 +261,24 @@ try {
       assert.equal(await b.evaluate(`${$('.reset-view')}.hidden`), false, id);
       await click('.reset-view');
       await returnsTo(start, `${id}: Reset view`);
+      if (id === '333') { // the Back view turns too, over the top, to any view; the Front still looks from the opposite side
+        const facing = () => b.evaluate(`${$('.simulator .view')}.dataset.facing.split(' ').map(Number)`);
+        const cameras = `${player}.experimentalCurrentVantages().then((vs) => Promise.all([...vs].map((v) => v.camera())))`;
+        const home = await facing();
+        const size = await b.evaluate(`${player}.experimentalCurrentVantages().then((vs) => [...vs][1].canvasInfo()).then(({ canvas }) => Math.min(canvas.clientWidth, canvas.clientHeight))`);
+        const at = await spot(.55, .05);
+        await press('mousePressed', at); await pull(at, { x: 0, y: 1 }, size * 150 / 180);
+        await new Promise((r) => setTimeout(r, 150)); // no flick
+        await press('mouseReleased', [at[0], at[1] + size * 150 / 180]);
+        const now = await facing();
+        assert.ok(now[4] < 0, `the views can turn over the top: up is now ${now.slice(3)}`);
+        assert.ok(Math.hypot(now[0] - home[0], now[1] - home[1], now[2] - home[2]) > 1, 'the Front turned with the Back');
+        assert.ok(await b.evaluate(`${cameras}.then(([f, k]) => f.position.distanceTo(k.position.clone().negate()) < 1e-6 && f.up.distanceTo(k.up) < 1e-6)`), 'Front and Back opposite');
+        assert.equal(await b.evaluate(`${$('.reset-view')}.hidden`), false);
+        await click('.reset-view');
+        assert.deepEqual(await facing(), home, 'Reset view');
+        await returnsTo(start, 'Reset view after turning over the top');
+      }
     }
     // A challenge of two turns, and a link to it.
     await click('#challenge');
@@ -298,6 +316,7 @@ try {
     await click('#solve');
     await b.until($('#solution-kind'), 30000);
     assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), computer.includes(id) ? 'computer' : 'retrace', id);
+    await b.evaluate(`(() => { const s = document.querySelector('#solve'); if (s.getAttribute('aria-label') === 'Pause') s.click(); })()`); // Solve plays it: stop
     if (['333', 'square1', 'redi-cube', 'void-cube', 'mirror-cube', 'mirror-4x4', 'gear-cube', 'cubic-3x3x9', 'megaminx', 'clock', 'starminx-combo', '1x1x3', '2x3x3', '3x4x5', '4x5x7'].includes(id)) { await settled(start); await shot('sim-' + id); }
     const n = await b.evaluate(`document.querySelectorAll('#moves button').length`);
     if (n > 1) await b.evaluate(`[...document.querySelectorAll('#moves button')].at(-2).click()`); // jump near the end
@@ -566,7 +585,7 @@ try {
   // The scrambled puzzle on the timer page: off at first, then as the scramble leaves it; turned around by dragging, never turned itself.
   const ref = $('.scrambled-view[data-shown] twisty-player');
   const refSetup = () => b.evaluate(`${ref}.experimentalModel.setupAlg.get().then((a) => a.alg.toString())`);
-  const refAngle = () => b.evaluate(`${ref}.experimentalModel.twistySceneModel.orbitCoordinates.get().then((o) => [Math.round(o.latitude), Math.round(o.longitude)])`);
+  const refAngle = () => b.evaluate(`${$('.scrambled-view')}.dataset.facing`);
   const quiet = (where) => assert.deepEqual(b.problems, [], where);
   assert.deepEqual(await b.evaluate(`[${$('#show-scrambled')}.checked, document.querySelectorAll('twisty-player').length]`), [false, 0], 'off at first');
   await click('#show-scrambled');
@@ -574,10 +593,11 @@ try {
   await b.until(`${ref}.experimentalModel.setupAlg.get().then((a) => a.alg.toString() === ${$('#scramble')}.textContent.trim().split(/\\s+/).join(' '))`, 10000);
   assert.ok((await refSetup()).split(' ').length >= 15, 'the whole scramble');
   assert.equal(await b.evaluate(`!!${$('.scrambled-view.turnable')} || !!${$('.arrows')} || !!${$('#moves')}`), false, 'nothing to turn with');
+  await b.until(`!!${$('.scrambled-view')}.dataset.facing`, 10000);
   const firstAngle = await refAngle(), firstSetup = await refSetup();
   const refAt = await spot(.25, .5);
   await press("mousePressed", refAt); await pull(refAt, { x: 1, y: .4 }, 120); await press("mouseReleased", refAt);
-  await b.until(`${ref}.experimentalModel.twistySceneModel.orbitCoordinates.get().then((o) => Math.round(o.longitude) !== ${firstAngle[1]})`, 5000);
+  await b.until(`${$('.scrambled-view')}.dataset.facing !== ${JSON.stringify(firstAngle)}`, 5000);
   assert.equal(await refSetup(), firstSetup, 'a drag turns the view, not the puzzle');
   assert.equal(await b.evaluate(`${ref}.experimentalModel.alg.get().then((a) => a.alg.toString())`), '', 'and makes no move');
   assert.equal(await b.evaluate(`${$('#pad')}.dataset.phase`), 'idle', 'nor starts the clock');
@@ -634,7 +654,7 @@ try {
   assert.equal(await text('.setup'), 'Random turns: R U');
   assert.equal(await text('#challenge-now'), '2 turns: solved 0 of 3');
   await make("U'"); await make("R'");
-  assert.equal(await message(), 'Solved in challenge: 2 turns, 1 of 3. Another one is coming.');
+  assert.equal(await message(), 'Solved! 2 turns: 1/3. Next one…');
   assert.equal(await b.evaluate(`${$('.simulator .message')}.classList.contains('win')`), true, 'highlighted');
   assert.deepEqual(await progress(), { 333: { 2: 1 } });
   assert.equal(await text('#challenge-now'), '2 turns: solved 1 of 3');
@@ -650,15 +670,14 @@ try {
   await click('#scramble-sim');
   await b.until(`${sharedReady} && ${$('.setup')}.textContent !== 'Random turns: R U'`);
   assert.equal((await text('.setup')).split(' ').length, 4, 'two turns again');
-  await click('#solve');
+  await click('#solve'); // finds the solution and plays it
   await b.until($('#solution-kind'), 30000);
-  await b.evaluate(`[...document.querySelectorAll('#moves button')].at(-1).click()`);
-  assert.equal(await message(), 'Solved, but with Solve: it does not count.');
+  await b.until(`${$('.simulator .message')}.textContent === 'Solved with Solve: not counted.'`, 10000);
   assert.deepEqual(await progress(), { 333: { 2: 1 } });
   await b.evaluate(`localStorage.setItem('cubecoach:challenge', JSON.stringify({ version: 1, progress: { 333: { 2: 2 } } }))`);
   await openLink('collection/333', 's=R%20U&n=2', sharedReady);
   await make("U'"); await make("R'");
-  assert.equal(await message(), 'Solved in challenge: 2 turns done. Next: 3 turns.');
+  assert.equal(await message(), '2 turns done! Next: 3.');
   assert.equal(await b.evaluate(`${$('[data-turns="2"]')}.classList.contains('done')`), true);
   await shot('challenge-done');
   // On by itself, to the next level, in full screen too.
@@ -668,12 +687,12 @@ try {
   await openLink('collection/333', 's=R%20U&n=2', sharedReady);
   await mouse('.full-screen'); await b.until($('.simulator.full'));
   await make("U'"); await make("R'");
-  assert.ok(await b.evaluate(`(() => { const m = ${$('.simulator .message')}, r = m.getBoundingClientRect(); return m.classList.contains('win') && m.textContent === 'Solved in challenge: 2 turns done. Next: 3 turns.' && r.height > 0 && r.bottom <= innerHeight; })()`), 'highlighted in full screen');
+  assert.ok(await b.evaluate(`(() => { const m = ${$('.simulator .message')}, r = m.getBoundingClientRect(); return m.classList.contains('win') && m.textContent === '2 turns done! Next: 3.' && r.height > 0 && r.bottom <= innerHeight; })()`), 'highlighted in full screen');
   await b.until(`${sharedReady} && ${$('[data-turns="3"]')}.getAttribute('aria-pressed') === 'true' && ${$('.setup')}.textContent !== 'Random turns: R U'`, 15000);
   await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
   // Links that do not fit, a box that keeps its shape, and no clipboard.
   await openLink('collection/333', 's=R%20Q', `${$('.simulator .message')}.textContent !== ''`);
-  assert.equal(await message(), "The shared link's scramble does not fit this puzzle.");
+  assert.equal(await message(), "Link's scramble doesn't fit this puzzle.");
   assert.equal(await b.evaluate(`${$('.setup')}.hidden && ${$('#share')}.disabled`), true);
   await openLink('collection/3x4x5', 's=R2%202U2&shape=keep', sharedReady);
   assert.equal(await b.evaluate(`${$('#break-shape')}.checked || ${$('#challenge')}.checked`), false);
@@ -693,15 +712,16 @@ try {
   await click('#reset');
   for (const step of ['U', 'L', 'R']) await make(step);
   await click('#moves li:first-child button');
-  await click('#play');
-  assert.equal(await text('#play'), 'Pause');
-  await click('#play');
-  assert.equal(await text('#play'), 'Play');
+  assert.equal(await text('#solve'), 'Play');
+  await click('#solve');
+  assert.equal(await text('#solve'), 'Pause');
+  await click('#solve');
+  assert.equal(await text('#solve'), 'Play');
   await b.evaluate(`void (${player}.tempoScale = 4)`);
   await click('#moves li:first-child button');
   assert.equal(await steps(), 'Step 1 of 3');
-  await click('#play');
-  await b.until(`${$('#count')}.textContent === 'Step 3 of 3' && ${$('#play')}.textContent === 'Play'`);
+  await click('#solve');
+  await b.until(`${$('#count')}.textContent === 'Step 3 of 3' && ${$('#solve')}.textContent === 'Solve'`); // at the end, not solved: Solve again
   await click('#prev');
   await make("U'");
   assert.equal(await b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => x.textContent).join(' ')`), "U L U'");
@@ -811,9 +831,9 @@ try {
   // While playing, taking hold of a block pauses.
   await b.evaluate(`void (${player}.tempoScale = 0.5)`);
   for (const step of ['U', 'L', 'R']) await make(step);
-  await click('#moves li:first-child button'); await click('#play');
+  await click('#moves li:first-child button'); await click('#solve');
   const held = await grab(.265, .535);
-  assert.equal(await text('#play'), 'Play');
+  assert.equal(await text('#solve'), 'Play');
   const kept = Number((await steps()).split(' ')[1]);
   await pull(held.at, held.list[0]); await press('mouseReleased', held.at);
   assert.equal(await steps(), `Step ${kept + 1} of ${kept + 1}`);
@@ -878,12 +898,13 @@ try {
 
   // Full screen: the browser's own, and filling the window where there is none.
   const isFull = $('.simulator.full'), sizeOf = (sel) => b.evaluate(`(() => { const r = ${$(sel)}.getBoundingClientRect(); return [r.width, r.height]; })()`);
-  const angle = () => b.evaluate(`${player}.experimentalModel.twistySceneModel.orbitCoordinates.get().then((o) => [Math.round(o.latitude), Math.round(o.longitude)])`);
+  const angle = () => b.evaluate(`${$('.simulator .view')}.dataset.facing`); // where the views look from
   await go('collection/333', $('.view.turnable'));
   { const at = await spot(.01, .97); await press('mousePressed', at); await pull(at, { x: .8, y: -.6 }, 60); await press('mouseReleased', at); }
-  await still(); await wait(500); // the view swings on a little
+  await still();
+  for (let last; last !== (last = await angle());) await wait(100); // the view swings on a little
   const small = await sizeOf('.view'), turnedTo = await angle();
-  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#bookmark', '.full-screen'], WAITING = ['#play', '#count', '#moves', '.setup', '#share', '#challenge', '#solve', '.group-name'];
+  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#bookmark', '.full-screen'], WAITING = ['#count', '#moves', '.setup', '#share', '#challenge', '#solve', '.group-name'];
   /** In full screen: the views take nearly all of it, and only small undo, redo, Reset, Scramble, Solve and Exit are in sight. */
   const fullLooks = async (name, side = false) => {
     const [vw, vh] = await sizeOf('.view'), [w, h] = await b.evaluate('[innerWidth, innerHeight]');
@@ -953,7 +974,7 @@ try {
   const setupBefore = await text('.setup');
   await click('#scramble-sim'); await b.until(`${$('.setup')}.textContent !== ${JSON.stringify(setupBefore)} && !${$('#solve')}.disabled`, 30000);
   // A message, as a solved challenge gives, shows in the row.
-  assert.ok(await b.evaluate(`(() => { const m = ${$('.message')}; m.textContent = 'Solved in challenge: 2 turns, 1 of 3.'; const r = m.getBoundingClientRect(), ok = m.offsetParent !== null && r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; m.textContent = ''; return ok; })()`), 'the message is in sight');
+  assert.ok(await b.evaluate(`(() => { const m = ${$('.message')}; m.textContent = 'Solved! 2 turns: 1/3.'; const r = m.getBoundingClientRect(), ok = m.offsetParent !== null && r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; m.textContent = ''; return ok; })()`), 'the message is in sight');
   await fullLooks('after Scramble');
   assert.ok(await b.evaluate(`${$('#scramble-sim .label')}.offsetParent !== null`), 'Scramble keeps its word on a wide screen');
   await shot('full-solved');
@@ -1136,13 +1157,15 @@ try {
     await go('');
     await b.evaluate(`location.hash = '#/collection/void-cube?s=R%20U%20F&n=3'`);
     await b.until(`(${on('collection/void-cube')}) && ${$('.view.turnable')} && !${$('#solve')}.disabled && !${$('.setup')}.hidden`, 60000);
-    await click('#solve'); await b.until(`${$('#solution-kind')} && !${$('#solve')}.disabled`, 60000); await still();
+    await click('#solve'); // which plays the solution: then back to its start
+    await b.until(`${$('#solution-kind')} && ${$('#count')}.textContent === 'Step 3 of 3' && ${$('#solve')}.textContent === 'Play'`, 60000); await still();
+    for (let i = 0; i < 3; i++) { await click('#prev'); await still(); }
     for (let i = 0; i < 3; i++) { await click('#bookmark'); await click('#next'); await still(); }
     assert.equal(await b.evaluate(`document.querySelectorAll('.mark:not([hidden])').length`), 3);
     const bars = await b.evaluate(`[...document.querySelectorAll('.simulator .bar')].map((bar) => { const tallest = Math.max(...[...bar.children].map((e) => e.getBoundingClientRect().height)); return bar.getBoundingClientRect().height <= tallest + 2; })`);
     assert.deepEqual(bars, [true, true], `${width}: each row of buttons in one line`);
     await noSideScroll(`a cube page at ${width}`);
-    assert.ok(await b.evaluate(`['#prev', '#play', '#next', '#reset', '#share', '#bookmark'].every((s) => { const e = document.querySelector(s); return e.querySelector('.icon').getBoundingClientRect().width > 0 && e.querySelector('.label').offsetParent === null && e.getAttribute('aria-label') && e.title; })`), 'icons, named');
+    assert.ok(await b.evaluate(`['#prev', '#next', '#reset', '#share', '#bookmark'].every((s) => { const e = document.querySelector(s); return e.querySelector('.icon').getBoundingClientRect().width > 0 && e.querySelector('.label').offsetParent === null && e.getAttribute('aria-label') && e.title; })`), 'icons, named');
     assert.deepEqual(await b.evaluate(`[${$('#count')}.textContent, ${$('.count-short')}.textContent, ${$('#count')}.offsetParent === null, ${$('.count-short')}.offsetParent !== null]`), ['Step 3 of 3', '3/3', true, true]);
     assert.equal(await b.evaluate(`!!${$('.drag-hint')}`), false, 'no hint');
     assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.simulator .group')].map((g) => [g.getAttribute('role'), g.getAttribute('aria-label'), g.querySelector('.group-name').offsetParent !== null])`),
@@ -1162,8 +1185,8 @@ try {
       await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
     }
   }
-  await click('#play'); assert.deepEqual(await b.evaluate(`[${$('#play')}.textContent, ${$('#play')}.getAttribute('aria-label')]`), ['Pause', 'Pause'], 'Play changes to Pause, icon and name');
-  await click('#play'); assert.equal(await b.evaluate(`${$('#play')}.getAttribute('aria-label')`), 'Play');
+  await click('#solve'); assert.deepEqual(await b.evaluate(`[${$('#solve')}.textContent, ${$('#solve')}.getAttribute('aria-label'), ${$('#solve path')}.getAttribute('d')]`), ['Pause', 'Pause', 'M5.5 3v10M10.5 3v10'], 'Solve plays: Pause, word and name');
+  await click('#solve'); assert.equal(await b.evaluate(`${$('#solve')}.getAttribute('aria-label')`), 'Play');
   await size(1200, 850);
   await b.send('Emulation.setEmulatedMedia', { features: [] });
   done('a phone: the column of groups, names in their place, and the menu on a cube page; two rows of buttons, and full screen with bookmarks');
@@ -1182,7 +1205,7 @@ try {
   await go('collection/square1', `${player} && ${$('.turns')}`);
   await click('.turns [data-turn="(0, 1)"]');
   await click('.turns [data-turn="/"]');
-  assert.match(await text('.simulator .message'), /corner/);
+  assert.match(await text('.simulator .message'), /^Blocked/);
   assert.equal(await steps(), 'Step 1 of 1');
   done('buttons when dragging cannot start, and a blocked Square-1 slice');
   ok = true;

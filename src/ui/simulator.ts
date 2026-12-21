@@ -21,6 +21,7 @@ import { boxDrawing, drawOwn, gearDrawing, mirrorDrawing, rediDrawing, slabDrawi
 import { gridHold, holderOf, solidHold, turnByDragging, viewsOf } from './dragging';
 import { h } from './dom';
 import { fullScreenButton, stackViews } from './fullscreen';
+import { freeView } from './orbit';
 
 /** A solved challenge stays in sight this long, ms, before the next scramble comes. */
 const NEXT_AFTER = 1500;
@@ -226,7 +227,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     }
     async function doScramble(): Promise<void> {
       const mine = job;
-      busy = true; say(t('scrambling')); draw();
+      busy = true; say(t('simScrambling')); draw();
       try {
         const text = await scrambler.next(puzzle);
         if (mine !== job || signal.aborted) return;
@@ -238,6 +239,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       }
       busy = false; draw();
     }
+    /** Solve, then play the solution at once. */
     async function doSolve(): Promise<void> {
       const mine = job, asked = s;
       busy = true; say(t('simSolving')); draw();
@@ -249,6 +251,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       else {
         s = withSolution(asked, found.steps, found.kind); say('');
         if (challenge) challenge.helped = true;
+        playing = true; playOn();
       }
       draw();
     }
@@ -265,7 +268,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     async function doChallenge(turns: number): Promise<void> {
       const mine = job;
       challenge = { turns, counted: false, helped: false };
-      busy = true; say(t('scrambling')); draw();
+      busy = true; say(t('simScrambling')); draw();
       try {
         const text = await challengeScramble(puzzle, turns);
         if (mine !== job || signal.aborted) return;
@@ -285,7 +288,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       challenge.counted = true;
       if (challenge.helped) { say(t('challengeHelped')); return; }
       let count: number;
-      try { count = store!.addChallengeSolve(puzzle.id, challenge.turns); } catch { say(t('saveFailed')); return; }
+      try { count = store!.addChallengeSolve(puzzle.id, challenge.turns); } catch { say(t('simSaveFailed')); return; }
       readProgress();
       // Then on by itself: the same number of turns until it is done, then the next level.
       const at = CHALLENGE_TURNS.indexOf(challenge.turns), done = count >= DONE_AFTER;
@@ -312,14 +315,22 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     }
 
     const prev = withIcon(button(t('simPrev'), back, { id: 'prev' }), 'prev'), next = withIcon(button(t('simNext'), () => forward(), { id: 'next' }), 'next');
-    const play = withIcon(h('button', { type: 'button', id: 'play', onclick: () => {
-      const was = playing;
-      stop(); busy = false; say('');
-      if (!was) { playing = true; if (s.pos >= s.moves.length) jump(0); playOn(); }
-      draw();
-    } }, t('simPlay')), 'play');
     const count = h('span', { class: 'count', id: 'count' }), countShort = h('span', { class: 'count-short', 'aria-hidden': 'true' });
-    const solveButton = button(t('simSolve'), () => { void doSolve(); }, { id: 'solve' });
+    let solvedOf: Session | undefined, solvedThen = true;
+    const solvedNow = () => {
+      if (solvedOf !== s) { solvedOf = s; solvedThen = isSolved(kpuzzle.defaultPattern().applyAlg(applied(s).join(' '))); }
+      return solvedThen;
+    };
+    /** One button for Solve and Play: Pause while it plays, Play while there are steps to play, Solve when the puzzle is not solved. */
+    const solveMode = (): 'pause' | 'play' | 'solve' | 'none' =>
+      playing ? 'pause' : s.pos < s.moves.length ? 'play' : !solvedNow() ? 'solve' : s.moves.length ? 'play' : 'none';
+    const solveButton = withIcon(h('button', { type: 'button', id: 'solve', onclick: () => {
+      const mode = solveMode();
+      stop(); busy = false; say(''); shareField.hidden = true;
+      if (mode === 'play') { playing = true; if (s.pos >= s.moves.length) jump(0); playOn(); }
+      if (mode === 'solve') void doSolve();
+      draw();
+    } }, t('simSolve')), 'play', 'word-icon');
     // A word, except in full screen on a phone.
     const scrambleButton = withIcon(button(t('simScramble'), () => { void (challenge ? doChallenge(challenge.turns) : doScramble()); }, { id: 'scramble-sim' }), 'shuffle', 'word-icon');
     // In a challenge, Reset goes back to the scramble.
@@ -391,9 +402,10 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       for (const [b, step] of turnButtons) b.textContent = shown(step);
       prev.disabled = busy || s.pos === 0;
       next.disabled = busy || s.pos >= s.moves.length;
-      play.disabled = busy || s.moves.length === 0;
-      label(play, t(playing ? 'simPause' : 'simPlay'), playing ? 'pause' : 'play');
-      solveButton.disabled = scrambleButton.disabled = busy;
+      const mode = solveMode();
+      label(solveButton, t(({ pause: 'simPause', play: 'simPlay', solve: 'simSolve', none: 'simSolve' } as const)[mode]), mode === 'pause' ? 'pause' : 'play');
+      solveButton.disabled = busy || mode === 'none';
+      scrambleButton.disabled = busy;
       shareButton.disabled = busy || s.scramble.length === 0;
       checkSolved();
       drawChallenge();
@@ -425,7 +437,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       h('div', { class: 'bar' }, group(t('groupPuzzle'), scrambleButton, solveButton, resetButton, link && shareButton),
         store && h('label', { class: 'check' }, challengeBox, t('challenge')), extra?.()),
       challengeRow,
-      h('div', { class: 'bar' }, group(t('groupSteps'), prev, play, next, count, countShort),
+      h('div', { class: 'bar' }, group(t('groupSteps'), prev, next, count, countShort),
         group(t('groupBookmarks'), h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el)))),
       message, shareField, setup, list);
     addEventListener('keydown', (e) => {
@@ -477,18 +489,14 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         turnByDragging(view, gridHold(view, LOOPOVER, (square) => loopoverArrows(kpuzzle, square, turns)), actions, signal);
       }
       if (puzzle.flat) { if (puzzle.id !== 'loopover') addButtons(); return; }
-      const { orbitCoordinates, orbitCoordinatesRequest } = player.experimentalModel.twistySceneModel;
-      const home = await orbitCoordinates.get();
-      const reset = h('button', { type: 'button', class: 'reset-view', hidden: true,
-        onclick: () => orbitCoordinatesRequest.set({ latitude: home.latitude, longitude: home.longitude }) }, t('simResetView'));
-      withIcon(reset, 'view');
-      view.append(reset);
-      const looked = (now: typeof home) => { reset.hidden = Math.hypot(now.latitude - home.latitude, now.longitude - home.longitude) < .5; };
-      orbitCoordinates.addFreshListener(looked);
-      signal.addEventListener('abort', () => orbitCoordinates.removeFreshListener(looked));
       try {
         const [views, solid] = await Promise.all([viewsOf(player, signal), solidNow()]);
         if (signal.aborted) return;
+        // Either view turns to any view; the other looks from the opposite side.
+        const free = await freeView(player, view, views, signal);
+        const reset = withIcon(h('button', { type: 'button', class: 'reset-view', hidden: true, onclick: () => free.reset() }, t('simResetView')), 'view');
+        view.append(reset);
+        free.onChange(() => { reset.hidden = free.atHome(); });
         const holder = holderOf(views);
         if (holder) stackViews(root, view, holder, signal);
         turnByDragging(view, solidHold(player, views, solid), actions, signal, views.map((v) => v.canvas));

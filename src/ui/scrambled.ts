@@ -3,6 +3,8 @@ import { t } from '../text';
 import type { PuzzleType } from '../puzzles';
 import { steps } from '../sim/session';
 import { h } from './dom';
+import { viewsOf } from './dragging';
+import { freeView } from './orbit';
 import { makePlayer } from './simulator';
 
 export interface ScrambledView {
@@ -35,6 +37,8 @@ export function scrambledView(puzzle: PuzzleType, signal: AbortSignal): Scramble
     [player] = made;
     el.append(waiting);
     draw();
+    // Turned around freely, as in the simulator. If the library has changed, its own dragging stays.
+    if (!puzzle.flat) viewsOf(made[0], signal).then((views) => freeView(made[0], el, views, signal)).catch((e) => { if (!signal.aborted) console.error(e); });
   }, (e) => {
     console.error(e);
     if (!signal.aborted) el.replaceChildren(h('p', {}, t('simFailed')));
