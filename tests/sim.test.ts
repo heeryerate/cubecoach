@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { GROUPS, PUZZLES, puzzleById } from '../src/puzzles';
-import { applied, fresh, goTo, invert, retrace, steps, turn, withSolution } from '../src/sim/session';
+import { applied, backTo, fresh, goTo, invert, mark, retrace, steps, turn, withSolution } from '../src/sim/session';
 import { kpuzzleFor } from '../src/sim/kpuzzle';
 import { isSolved, solve, type Solver } from '../src/sim/solve';
 import { halfTurns, randomTurns, turnsOf } from '../src/sim/turns';
@@ -35,6 +35,34 @@ describe('session', () => {
   });
   it("reverses Square-1's middle", () => expect(['E', "E'", 'E3', "E3'"].map((step) => invert(step))).toEqual(["E'", 'E', "E3'", 'E3']));
   it('leaves out steps that cancel when retracing', () => expect(retrace(turn(turn(turn(fresh(['F']), 'R'), "R'"), 'U'))).toEqual(["U'", "F'"]));
+});
+
+describe('bookmarks', () => {
+  const made = (...moves: string[]) => moves.reduce(turn, fresh(['R', 'U']));
+  it('goes back along the current moves, keeping the later ones to redo', () => {
+    const s = made('F', 'L', 'D', 'B'), at = mark(goTo(s, 2));
+    expect(at).toEqual(['F', 'L']);
+    const back = backTo(s, at);
+    expect([back.pos, back.moves]).toEqual([2, ['F', 'L', 'D', 'B']]);
+    expect(applied(backTo(back, mark(s)))).toEqual(['R', 'U', 'F', 'L', 'D', 'B']); // and forward again
+  });
+  it('takes its own moves after another way was taken', () => {
+    const at = mark(made('F', 'L', 'D'));
+    const other = turn(goTo(made('F', 'L', 'D'), 1), 'B'); // F B
+    const back = backTo(other, at);
+    expect([back.pos, back.moves, back.scramble]).toEqual([3, ['F', 'L', 'D'], ['R', 'U']]);
+  });
+  it('keeps a solution that lies after it', () => {
+    const s = withSolution(made('F', 'L'), ["L'", "F'", "U'", "R'"], 'retrace'), at = mark(s);
+    const end = goTo(s, s.moves.length), back = backTo(end, at);
+    expect(back.solution).toEqual({ from: 2, kind: 'retrace' });
+    expect(back.pos).toBe(2);
+  });
+  it('can mark the scramble itself', () => {
+    const s = made('F'), back = backTo(s, mark(goTo(s, 0)));
+    expect([back.pos, back.moves]).toEqual([0, ['F']]);
+    expect(applied(backTo(fresh(['R']), []))).toEqual(['R']);
+  });
 });
 
 describe('solving', () => {

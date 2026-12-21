@@ -2,7 +2,7 @@
 
 CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on hobbyplate.com at `/cubecoach/`.
 
-**Status (2026-12-21): 76 puzzles, each with a simulator and challenge mode; one timer page for all of them; scrambles shared by link. All of it is live at hobbyplate.com/cubecoach/.**
+**Status (2026-12-21): 76 puzzles, each with a simulator, challenge mode and bookmarks; one timer page for all of them; scrambles shared by link. All of it is live at hobbyplate.com/cubecoach/.**
 
 ## First version
 1. **Timer**: time solves and keep a history, per puzzle type. Since 2026-12-21 on a page of its own (`#/timer/<id>`), not on each cube's page.
@@ -33,6 +33,11 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   Buttons are filled (`--fill`, hover `--fill-2`), rounded, no outline; the main action of a page (Scramble, New scramble) is `--accent`;
   cards (view, pad, challenge, figures, history, tiles on hover) have 14px corners, a hairline and `--lift`. Use these tokens for new controls.
   The group tabs keep normal weight, or they no longer fit in one row at 1440px. Shown first as a sample on the 3x3's page, then approved.
+- Bookmarks (a later todo item, same day), on every simulator: "Bookmark" keeps the state now; up to three, numbered 1-3 (a number stays
+  when another is removed with its ×). A fourth is not allowed (the user's choice): the button is greyed out at three. Going back to one on the
+  current moves keeps the later ones as redo; otherwise its own moves become the list (`mark`, `backTo` in `session.ts`). A new scramble,
+  Rescramble, Reset to an empty puzzle or a shared link clears them; a challenge's Reset keeps them. Not kept on a reload. In full screen they
+  stay, small, without their ×.
 - The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
 
 ## Decisions made by the user (2026-12-18)

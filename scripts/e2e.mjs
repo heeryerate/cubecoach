@@ -697,6 +697,70 @@ try {
   assert.equal(await b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => x.textContent).join(' ')`), "U L U'");
   done('play, pause, and a new turn from the middle');
 
+  // Bookmarks: up to three; back along the moves keeps the later ones to redo; after another way the bookmark's moves come back;
+  // a new scramble clears them, a challenge's Reset does not; small in full screen.
+  {
+    const moves = () => b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => x.textContent).join(' ')`);
+    const marked = () => b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark).join(' ')`);
+    const current = () => b.evaluate(`${$('[data-bookmark][aria-current]')}?.dataset.bookmark ?? ''`);
+    const can = () => b.evaluate(`!${$('#bookmark')}.disabled`);
+    const ready = `!${$('#scramble-sim')}.disabled && !${$('.setup')}.hidden`;
+    await click('#reset'); await still();
+    assert.equal(await marked(), '');
+    for (const step of ['U', 'L', 'R']) await make(step);
+    await click('#bookmark');
+    assert.deepEqual([await marked(), await current(), await can()], ['1', '1', false], 'set, and shown as where the puzzle is');
+    await make('U'); await make('L');
+    await click('#bookmark');
+    assert.equal(await marked(), '1 2');
+    await click('[data-bookmark="1"]'); await still();
+    assert.deepEqual([await steps(), await moves(), await current()], ['Step 3 of 5', 'U L R U L', '1'], 'back along the moves');
+    await click('#next'); await still(); assert.equal(await steps(), 'Step 4 of 5', 'the later ones can be redone');
+    await click('[data-bookmark="1"]'); await still();
+    await make("U'");
+    assert.equal(await moves(), "U L R U'");
+    await click('[data-bookmark="2"]'); await still();
+    assert.deepEqual([await moves(), await steps(), await current()], ['U L R U L', 'Step 5 of 5', '2'], "after another way, the bookmark's moves");
+    await click('#prev'); await still();
+    await click('#bookmark');
+    assert.equal(await marked(), '1 2 3');
+    await click('#prev'); await still();
+    assert.equal(await can(), false, 'not a fourth');
+    assert.match(await b.evaluate(`${$('#bookmark')}.title`), /Three bookmarks/);
+    assert.equal(await b.evaluate(`${$('[data-bookmark="2"]')}.title`), 'Bookmark 2: step 5');
+    await click('[data-bookmark="2"] + .unmark');
+    assert.deepEqual([await marked(), await current(), await can()], ['1 3', '1', false], 'removed, and the numbers stay; here is already 1');
+    await click('#prev'); await still();
+    assert.equal(await can(), true);
+    await click('#bookmark');
+    assert.equal(await marked(), '1 2 3', 'the free number is taken');
+    // Full screen: small, without their ×, and they work.
+    await mouse('.full-screen'); await b.until($('.simulator.full'));
+    assert.ok(await b.evaluate(`(() => { const r = ${$('[data-bookmark="1"]')}.getBoundingClientRect(); return r.height > 0 && r.height <= 40 && r.bottom <= innerHeight && ${$('.unmark')}.offsetParent === null && ${$('#bookmark')}.offsetParent !== null; })()`), 'bookmarks in full screen');
+    await shot('bookmarks-full');
+    await click('[data-bookmark="1"]'); await still();
+    assert.equal(await steps(), 'Step 3 of 5');
+    await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
+    await shot('bookmarks');
+    // A challenge: a new scramble clears them, its Reset keeps them, Rescramble clears them.
+    await click('#challenge'); await b.until(ready, 30000);
+    assert.equal(await marked(), '', 'a new scramble clears them');
+    await click('#bookmark'); assert.equal(await marked(), '1');
+    await click('#reset'); await still();
+    assert.equal(await marked(), '1', "a challenge's Reset keeps them");
+    const was = await text('.setup');
+    await click('#scramble-sim'); await b.until(`${ready} && ${$('.setup')}.textContent !== ${JSON.stringify(was)}`, 30000);
+    assert.equal(await marked(), '', 'Rescramble clears them');
+    await click('#challenge');
+    await click('#bookmark'); assert.equal(await marked(), '1');
+    await click('#reset'); await still();
+    assert.equal(await marked(), '', 'Reset to an empty puzzle clears them');
+    await click('#bookmark');
+    await b.send('Page.reload'); await b.until($('.view.turnable'), 60000);
+    assert.equal(await marked(), '', 'not kept on a reload');
+  }
+  done('bookmarks: three at most, back along the moves or by their own, cleared by a new scramble');
+
   // Dragging in detail, on the 3x3: in both views, also after looking around.
   const list = () => b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => x.textContent).join(' ')`);
   await click('#reset'); await b.until($('.view.turnable'));

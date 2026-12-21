@@ -8,7 +8,7 @@ import { geometryFor, kpuzzleFor } from '../sim/kpuzzle';
 import { gearSolid } from '../sim/gear';
 import { mirrorSolid } from '../sim/mirror';
 import { rediSolid } from '../sim/redi';
-import { applied, fresh, goTo, invert, steps, turn, withSolution, type Session } from '../sim/session';
+import { applied, backTo, fresh, goTo, invert, mark, steps, turn, withSolution, type Session } from '../sim/session';
 import { isSolved, solve, type Solver } from '../sim/solve';
 import { canTurnSlab, slabSolid } from '../sim/slabs';
 import { canSlice, square1Solid } from '../sim/square1';
@@ -329,6 +329,31 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       if (!navigator.clipboard?.writeText) { fallback(); return; }
       navigator.clipboard.writeText(url).then(() => say(t('shareCopied')), fallback);
     }, { id: 'share' });
+    // ---- bookmarks: up to three states of this scramble to come back to. Their numbers stay; a new scramble clears them.
+    const MARKS = 3;
+    let marks: (string[] | undefined)[] = Array(MARKS).fill(undefined), marksOf = s.scramble;
+    const sameAs = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((m, i) => m === b[i]);
+    const bookmarkButton = button(t('bookmark'), () => { const free = marks.indexOf(undefined); if (free >= 0) marks[free] = mark(s); }, { id: 'bookmark' });
+    const markButtons = marks.map((_, i) => {
+      const go = button(String(i + 1), () => { const m = marks[i]; if (m) { s = backTo(s, m); picture(applied(s)); } }, { 'data-bookmark': String(i + 1) });
+      const remove = button('×', () => { marks[i] = undefined; }, { class: 'unmark', 'aria-label': t('bookmarkRemove', { n: i + 1 }), title: t('bookmarkRemove', { n: i + 1 }) });
+      return { go, el: h('span', { class: 'mark', hidden: true }, go, remove) };
+    });
+    function drawMarks(): void {
+      if (marksOf !== s.scramble) { marksOf = s.scramble; marks = Array(MARKS).fill(undefined); }
+      const now = mark(s), full = marks.every(Boolean);
+      bookmarkButton.disabled = busy || full || marks.some((m) => m && sameAs(m, now));
+      bookmarkButton.title = full ? t('bookmarkFull') : '';
+      markButtons.forEach(({ go, el }, i) => {
+        const m = marks[i];
+        el.hidden = !m;
+        if (!m) return;
+        go.disabled = busy;
+        go.title = t('bookmarkName', { n: i + 1, k: m.length });
+        go.setAttribute('aria-label', go.title);
+        if (sameAs(m, now)) go.setAttribute('aria-current', 'true'); else go.removeAttribute('aria-current');
+      });
+    }
     const list = h('ol', { class: 'moves', id: 'moves' });
     const setup = h('p', { class: 'setup' });
 
@@ -344,6 +369,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       shareButton.disabled = busy || s.scramble.length === 0;
       checkSolved();
       drawChallenge();
+      drawMarks();
       count.textContent = s.moves.length ? t('simCount', { at: s.pos, of: s.moves.length }) : t('simNoMoves');
       setup.hidden = s.scramble.length === 0;
       setup.textContent = `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.join(' ')}`;
@@ -370,7 +396,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       h('div', { class: 'bar' }, scrambleButton, solveButton, resetButton, link && shareButton,
         store && h('label', { class: 'check' }, challengeBox, t('challenge')), extra?.()),
       challengeRow,
-      h('div', { class: 'bar' }, prev, play, next, count),
+      h('div', { class: 'bar' }, prev, play, next, count, h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el))),
       message, shareField, setup, list);
     addEventListener('keydown', (e) => {
       if (busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;

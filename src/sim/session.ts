@@ -45,3 +45,15 @@ export function retrace(s: Session): string[] {
 
 export const withSolution = (s: Session, solution: string[], kind: 'computer' | 'retrace'): Session =>
   ({ scramble: s.scramble, half: s.half, moves: [...s.moves.slice(0, s.pos), ...solution], pos: s.pos, solution: { from: s.pos, kind } });
+
+/** A bookmark: the moves applied now. */
+export const mark = (s: Session): string[] => s.moves.slice(0, s.pos);
+
+/**
+ * Back to a bookmark. If it lies on the current moves, the later ones stay to be redone, a solution too; otherwise its own moves
+ * become the list.
+ */
+export function backTo(s: Session, marked: readonly string[]): Session {
+  if (marked.length <= s.moves.length && marked.every((m, i) => s.moves[i] === m)) return goTo(s, marked.length);
+  return { scramble: s.scramble, half: s.half, moves: [...marked], pos: marked.length };
+}
