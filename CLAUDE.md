@@ -47,6 +47,8 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   the count), BOOKMARKS (Bookmark, 1 2 3). Full screen has no Solve (the user: not needed there): one line of undo, redo, Reset, Scramble,
   Bookmark and 1 2 3, each bookmark with its ×, so it can be removed there too. On an upright phone Scramble is a shuffle icon there
   (`word-icon`); everywhere else it keeps its word.
+- No double-tap zoom on iPhone (the user's wish, 2026-12-21): `touch-action: manipulation` on `html`. Pinch zoom stays; do not set
+  `user-scalable=no` or `maximum-scale` in the viewport.
 - The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
 
 ## Decisions made by the user (2026-12-18)

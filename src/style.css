@@ -16,6 +16,7 @@
     --lift: 0 1px 2px #0000004d, 0 3px 12px #00000033; --lift-2: 0 2px 4px #00000059, 0 8px 22px #00000047; }
 }
 html { scroll-padding-top: 5rem; scrollbar-gutter: stable; } /* a growing move list must not shift the page */
+html { touch-action: manipulation; } /* no double-tap zoom on iPhone (the user's wish): quick taps on Previous or Next stay taps. Pinching still zooms. */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; -webkit-tap-highlight-color: transparent; }
