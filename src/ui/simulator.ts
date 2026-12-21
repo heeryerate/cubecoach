@@ -22,14 +22,18 @@ import { gridHold, holderOf, solidHold, turnByDragging, viewsOf } from './draggi
 import { h } from './dom';
 import { fullScreenButton, stackViews } from './fullscreen';
 
-/** Small line drawings, 16 by 16, for the buttons that full screen shows as icons only. */
+/** Small line drawings, 16 by 16, for the buttons that full screen and phones show as icons only. */
 const ICONS = {
+  play: 'M5 2.8v10.4L13 8z',
+  pause: 'M5.5 3v10M10.5 3v10',
+  link: 'M6.8 9.2a3 3 0 0 0 4.2 0l2.1-2.1a3 3 0 0 0-4.2-4.2l-.9.9M9.2 6.8a3 3 0 0 0-4.2 0L2.9 8.9a3 3 0 0 0 4.2 4.2l.9-.9',
+  bookmark: 'M4 2h8v12l-4-3.2L4 14z',
   prev: 'M5 3 2 6l3 3M2 6h7.5a3.5 3.5 0 0 1 0 7H6',
   next: 'M11 3l3 3-3 3M14 6H6.5a3.5 3.5 0 0 0 0 7H10',
   reset: 'M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.5 1v3.5H9',
   view: 'M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M8 5.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5',
 } as const;
-/** Gives a button an icon, which only full screen shows in place of its words. Its name stays for hover and screen readers. */
+/** Gives a button an icon, which full screen and phones show in place of its words. Its name stays for hover and screen readers. */
 function withIcon<B extends HTMLElement>(button: B, icon: keyof typeof ICONS): B {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   svg.setAttribute('viewBox', '0 0 16 16');
@@ -40,6 +44,13 @@ function withIcon<B extends HTMLElement>(button: B, icon: keyof typeof ICONS): B
   const name = button.textContent ?? '';
   button.replaceChildren(svg, h('span', { class: 'label' }, name));
   button.classList.add('with-icon');
+  return label(button, name);
+}
+/** Names a button that has an icon, and changes the icon too if one is given. */
+function label<B extends HTMLElement>(button: B, name: string, icon?: keyof typeof ICONS): B {
+  const span = button.querySelector('.label');
+  if (span) span.textContent = name; else button.textContent = name;
+  if (icon) button.querySelector('.icon path')?.setAttribute('d', ICONS[icon]);
   button.setAttribute('aria-label', name);
   button.title = name;
   return button;
@@ -285,13 +296,13 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     }
 
     const prev = withIcon(button(t('simPrev'), back, { id: 'prev' }), 'prev'), next = withIcon(button(t('simNext'), () => forward(), { id: 'next' }), 'next');
-    const play = h('button', { type: 'button', id: 'play', onclick: () => {
+    const play = withIcon(h('button', { type: 'button', id: 'play', onclick: () => {
       const was = playing;
       stop(); busy = false; say('');
       if (!was) { playing = true; if (s.pos >= s.moves.length) jump(0); playOn(); }
       draw();
-    } });
-    const count = h('span', { class: 'count', id: 'count' });
+    } }, t('simPlay')), 'play');
+    const count = h('span', { class: 'count', id: 'count' }), countShort = h('span', { class: 'count-short', 'aria-hidden': 'true' });
     const solveButton = button(t('simSolve'), () => { void doSolve(); }, { id: 'solve' });
     const scrambleButton = button(t('simScramble'), () => { void (challenge ? doChallenge(challenge.turns) : doScramble()); }, { id: 'scramble-sim' });
     // In a challenge, Reset goes back to the scramble.
@@ -323,17 +334,17 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
 
     // ---- sharing: a link that opens this puzzle with this scramble
     const shareField = h('input', { type: 'text', class: 'share-field', readonly: true, hidden: true, 'aria-label': t('shareHere') });
-    const shareButton = button(t('share'), () => {
+    const shareButton = withIcon(button(t('share'), () => {
       const url = link!(s.scramble.join(' '), challenge?.turns);
       const fallback = () => { say(t('shareHere')); shareField.value = url; shareField.hidden = false; shareField.select(); };
       if (!navigator.clipboard?.writeText) { fallback(); return; }
       navigator.clipboard.writeText(url).then(() => say(t('shareCopied')), fallback);
-    }, { id: 'share' });
+    }, { id: 'share' }), 'link');
     // ---- bookmarks: up to three states of this scramble to come back to. Their numbers stay; a new scramble clears them.
     const MARKS = 3;
     let marks: (string[] | undefined)[] = Array(MARKS).fill(undefined), marksOf = s.scramble;
     const sameAs = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((m, i) => m === b[i]);
-    const bookmarkButton = button(t('bookmark'), () => { const free = marks.indexOf(undefined); if (free >= 0) marks[free] = mark(s); }, { id: 'bookmark' });
+    const bookmarkButton = withIcon(button(t('bookmark'), () => { const free = marks.indexOf(undefined); if (free >= 0) marks[free] = mark(s); }, { id: 'bookmark' }), 'bookmark');
     const markButtons = marks.map((_, i) => {
       const go = button(String(i + 1), () => { const m = marks[i]; if (m) { s = backTo(s, m); picture(applied(s)); } }, { 'data-bookmark': String(i + 1) });
       const remove = button('×', () => { marks[i] = undefined; }, { class: 'unmark', 'aria-label': t('bookmarkRemove', { n: i + 1 }), title: t('bookmarkRemove', { n: i + 1 }) });
@@ -343,7 +354,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       if (marksOf !== s.scramble) { marksOf = s.scramble; marks = Array(MARKS).fill(undefined); }
       const now = mark(s), full = marks.every(Boolean);
       bookmarkButton.disabled = busy || full || marks.some((m) => m && sameAs(m, now));
-      bookmarkButton.title = full ? t('bookmarkFull') : '';
+      bookmarkButton.title = full ? t('bookmarkFull') : t('bookmark');
       markButtons.forEach(({ go, el }, i) => {
         const m = marks[i];
         el.hidden = !m;
@@ -364,13 +375,14 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       prev.disabled = busy || s.pos === 0;
       next.disabled = busy || s.pos >= s.moves.length;
       play.disabled = busy || s.moves.length === 0;
-      play.textContent = t(playing ? 'simPause' : 'simPlay');
+      label(play, t(playing ? 'simPause' : 'simPlay'), playing ? 'pause' : 'play');
       solveButton.disabled = scrambleButton.disabled = busy;
       shareButton.disabled = busy || s.scramble.length === 0;
       checkSolved();
       drawChallenge();
       drawMarks();
       count.textContent = s.moves.length ? t('simCount', { at: s.pos, of: s.moves.length }) : t('simNoMoves');
+      countShort.textContent = `${s.pos}/${s.moves.length}`;
       setup.hidden = s.scramble.length === 0;
       setup.textContent = `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.join(' ')}`;
       if (listed !== s.moves) {
@@ -396,7 +408,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       h('div', { class: 'bar' }, scrambleButton, solveButton, resetButton, link && shareButton,
         store && h('label', { class: 'check' }, challengeBox, t('challenge')), extra?.()),
       challengeRow,
-      h('div', { class: 'bar' }, prev, play, next, count, h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el))),
+      h('div', { class: 'bar' }, prev, play, next, count, countShort, h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el))),
       message, shareField, setup, list);
     addEventListener('keydown', (e) => {
       if (busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -445,11 +457,8 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       const actions = { free: () => !busy, hold: () => { stop(); draw(); }, turn: (a: Arrow) => act(() => doTurn(a.step, a.drawn))() };
       if (puzzle.id === 'loopover') {
         turnByDragging(view, gridHold(view, LOOPOVER, (square) => loopoverArrows(kpuzzle, square, turns)), actions, signal);
-        view.after(h('p', { class: 'drag-hint' }, t('simDragFlat')));
       }
       if (puzzle.flat) { if (puzzle.id !== 'loopover') addButtons(); return; }
-      const hint = h('p', { class: 'drag-hint' }, t('simDrag'));
-      view.after(hint);
       const { orbitCoordinates, orbitCoordinatesRequest } = player.experimentalModel.twistySceneModel;
       const home = await orbitCoordinates.get();
       const reset = h('button', { type: 'button', class: 'reset-view', hidden: true,
@@ -466,7 +475,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         if (holder) stackViews(root, view, holder, signal);
         turnByDragging(view, solidHold(player, views, solid), actions, signal, views.map((v) => v.canvas));
       } catch (e) { // the library may change: the puzzle can still be turned
-        if (!signal.aborted) { hint.remove(); addButtons(); }
+        if (!signal.aborted) addButtons();
         throw e;
       }
     }

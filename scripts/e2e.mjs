@@ -873,7 +873,7 @@ try {
   { const at = await spot(.01, .97); await press('mousePressed', at); await pull(at, { x: .8, y: -.6 }, 60); await press('mouseReleased', at); }
   await still(); await wait(500); // the view swings on a little
   const small = await sizeOf('.view'), turnedTo = await angle();
-  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#solve', '.full-screen'], WAITING = ['#play', '#count', '#moves', '.setup', '#share', '#challenge', '.drag-hint'];
+  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#solve', '.full-screen'], WAITING = ['#play', '#count', '#moves', '.setup', '#share', '#challenge'];
   /** In full screen: the views take nearly all of it, and only small undo, redo, Reset, Scramble, Solve and Exit are in sight. */
   const fullLooks = async (name, side = false) => {
     const [vw, vh] = await sizeOf('.view'), [w, h] = await b.evaluate('[innerWidth, innerHeight]');
@@ -1119,8 +1119,36 @@ try {
     const [left, top, right, bottom] = await aside();
     assert.ok(right - left > 400 && bottom - top < 80, 'a row');
   }
+  // A cube page on a phone: two rows of buttons, also in a challenge with three bookmarks; icons named; the step as 9/9; no hint.
+  // Full screen there: the bookmarks on a row of their own, every button on the screen.
+  for (const width of [390, 375]) {
+    await size(width, 844, true);
+    await go('');
+    await b.evaluate(`location.hash = '#/collection/void-cube?s=R%20U%20F&n=3'`);
+    await b.until(`(${on('collection/void-cube')}) && ${$('.view.turnable')} && !${$('#solve')}.disabled && !${$('.setup')}.hidden`, 60000);
+    await click('#solve'); await b.until(`${$('#solution-kind')} && !${$('#solve')}.disabled`, 60000); await still();
+    for (let i = 0; i < 3; i++) { await click('#bookmark'); await click('#next'); await still(); }
+    assert.equal(await b.evaluate(`document.querySelectorAll('.mark:not([hidden])').length`), 3);
+    const bars = await b.evaluate(`[...document.querySelectorAll('.simulator .bar')].map((bar) => { const tallest = Math.max(...[...bar.children].map((e) => e.getBoundingClientRect().height)); return bar.getBoundingClientRect().height <= tallest + 2; })`);
+    assert.deepEqual(bars, [true, true], `${width}: each row of buttons in one line`);
+    await noSideScroll(`a cube page at ${width}`);
+    assert.ok(await b.evaluate(`['#prev', '#play', '#next', '#reset', '#share', '#bookmark'].every((s) => { const e = document.querySelector(s); return e.querySelector('.icon').getBoundingClientRect().width > 0 && e.querySelector('.label').offsetParent === null && e.getAttribute('aria-label') && e.title; })`), 'icons, named');
+    assert.deepEqual(await b.evaluate(`[${$('#count')}.textContent, ${$('.count-short')}.textContent, ${$('#count')}.offsetParent === null, ${$('.count-short')}.offsetParent !== null]`), ['Step 3 of 3', '3/3', true, true]);
+    assert.equal(await b.evaluate(`!!${$('.drag-hint')}`), false, 'no hint');
+    if (width === 390) {
+      await shot('phone-buttons');
+      await mouse('.full-screen'); await b.until($('.simulator.full'));
+      assert.ok(await b.evaluate(`[...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })`), 'every button of full screen on the screen');
+      assert.equal(await b.evaluate(`[...document.querySelectorAll('[data-bookmark]')].filter((e) => e.offsetParent).length`), 3);
+      await shot('phone-full-bookmarks');
+      await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
+    }
+  }
+  await click('#play'); assert.deepEqual(await b.evaluate(`[${$('#play')}.textContent, ${$('#play')}.getAttribute('aria-label')]`), ['Pause', 'Pause'], 'Play changes to Pause, icon and name');
+  await click('#play'); assert.equal(await b.evaluate(`${$('#play')}.getAttribute('aria-label')`), 'Play');
+  await size(1200, 850);
   await b.send('Emulation.setEmulatedMedia', { features: [] });
-  done('a phone: the column of groups, names in their place, and the menu on a cube page');
+  done('a phone: the column of groups, names in their place, and the menu on a cube page; two rows of buttons, and full screen with bookmarks');
 
   assert.deepEqual(b.problems, []);
   done('no console errors');

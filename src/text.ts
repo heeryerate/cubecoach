@@ -57,8 +57,6 @@ const TEXT = {
   simFront: 'Front',
   simBack: 'Back',
   simResetView: 'Reset view',
-  simDrag: 'Drag a block along an arrow to turn it. Drag beside the puzzle to look around.',
-  simDragFlat: 'Drag a square along an arrow to slide its row or column.',
   simScramble: 'Scramble',
   simSolve: 'Solve',
   simReset: 'Reset',

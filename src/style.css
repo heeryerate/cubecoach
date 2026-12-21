@@ -207,7 +207,16 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 .full .with-icon .label, .full .full-screen span { display: none; }
 .icon { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .simulator:not(.full) .icon { display: none; }
+.icon path { stroke-linejoin: round; }
+#play .icon path { fill: currentColor; }
+#play[aria-label=Pause] .icon path { fill: none; }
 .full > .full-screen { top: 1rem; right: 1rem; }
+@media (max-width: 40rem) { /* a phone upright: the bookmarks get a row of their own, so nothing runs off the edge */
+  .simulator.full { grid-template-rows: minmax(0, 1fr) max-content max-content max-content; }
+  .full .marks { grid-area: 3 / 1 / 4 / -1; }
+  .full .message { grid-area: 3 / 1 / 4 / -1; justify-self: end; max-width: 50%; }
+  .full .turns { grid-area: 4 / 1 / 5 / -1; }
+}
 @media (max-height: 30rem) and (orientation: landscape) { /* a phone on its side: the row becomes a column at the right edge */
   .simulator.full { grid-template: repeat(7, max-content) minmax(0, 1fr) max-content / minmax(0, 1fr) max-content; }
   .full > .view { grid-area: 1 / 1 / -1 / 2; }
@@ -222,6 +231,7 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 }
 button:disabled { opacity: .4; cursor: default; }
 .count { margin: 0 .5rem; font-variant-numeric: tabular-nums; }
+.count-short { display: none; font-variant-numeric: tabular-nums; }
 /* Bookmarks: the button, then 1 2 3, each with its ×. The one shown now is filled. */
 .marks { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .mark { display: inline-flex; border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -237,7 +247,6 @@ button:disabled { opacity: .4; cursor: default; }
 .moves .later { color: var(--soft); background: none; border-color: var(--line); }
 .moves [aria-current] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .moves .divider { flex: 0 0 100%; font-weight: 650; font-size: .85rem; color: var(--soft); padding-top: .5rem; }
-.drag-hint { color: var(--soft); font-size: .85rem; margin-top: .5rem; }
 /* The timer's scrambled puzzle: turned around by dragging, never turned itself */
 .scrambled-view { margin-bottom: .75rem; touch-action: none; user-select: none; -webkit-user-select: none; }
 .scrambled-view:not([data-shown]) twisty-player { visibility: hidden; }
@@ -292,6 +301,19 @@ button:disabled { opacity: .4; cursor: default; }
   .strip a { font-size: .72rem; padding: .25rem 0; }
   .view { height: 13rem; }
   .simulator:not(.full) .full-screen span { display: none; }
+  /* Two rows of buttons: icons where there is one, smaller words, the step as 9/9 */
+  .simulator .bar { gap: .3rem; margin-top: .6rem; }
+  .simulator .bar button { font-size: .9rem; padding-inline: .5rem; min-height: 2.25rem; }
+  .simulator .with-icon:not([hidden]) { display: grid; place-items: center; width: 2.125rem; padding: 0; }
+  .simulator .with-icon .icon { display: block; }
+  .simulator .with-icon .label { display: none; }
+  .simulator .bar .check { font-size: .9rem; gap: .25rem; min-height: 2.25rem; }
+  .simulator .count { display: none; }
+  .simulator .count-short { display: inline; margin: 0 .15rem; font-size: .9rem; color: var(--soft); }
+  .marks { gap: .3rem; }
+  .simulator .mark > button { min-width: 0; }
+  .simulator .mark [data-bookmark] { padding-inline: .5rem .2rem; }
+  .simulator .mark .unmark { padding-inline: .2rem .45rem; }
   .scramble { font-size: 1rem; }
   .nearby h2 { flex: 0 0 100%; }
   .scramble.long { font-size: .75rem; }

@@ -38,6 +38,10 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   current moves keeps the later ones as redo; otherwise its own moves become the list (`mark`, `backTo` in `session.ts`). A new scramble,
   Rescramble, Reset to an empty puzzle or a shared link clears them; a challenge's Reset keeps them. Not kept on a reload. In full screen they
   stay, small, without their ×.
+- On a phone (later the same day) a cube page has two rows of buttons, the user's choice: Scramble, Solve, Reset, Copy link, Challenge; then
+  undo, play, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Copy link,
+  Previous, Play, Next and Bookmark show as icons there (`withIcon`, named on hover and for screen readers). In full screen on a phone upright
+  the bookmarks have a row of their own. No hint under the puzzle ("Drag a block along an arrow…", also Loopover's): the user had it removed.
 - The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
 
 ## Decisions made by the user (2026-12-18)
