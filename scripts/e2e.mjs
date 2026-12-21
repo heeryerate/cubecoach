@@ -634,7 +634,8 @@ try {
   assert.equal(await text('.setup'), 'Random turns: R U');
   assert.equal(await text('#challenge-now'), '2 turns: solved 0 of 3');
   await make("U'"); await make("R'");
-  assert.equal(await message(), 'Solved in challenge: 2 turns, 1 of 3.');
+  assert.equal(await message(), 'Solved in challenge: 2 turns, 1 of 3. Another one is coming.');
+  assert.equal(await b.evaluate(`${$('.simulator .message')}.classList.contains('win')`), true, 'highlighted');
   assert.deepEqual(await progress(), { 333: { 2: 1 } });
   assert.equal(await text('#challenge-now'), '2 turns: solved 1 of 3');
   await click('#reset'); // back to the scramble
@@ -642,6 +643,8 @@ try {
   assert.equal(await steps(), 'No moves yet');
   await make("U'"); await make("R'");
   assert.equal(await message(), '', 'a scramble counts once');
+  await new Promise((ok) => setTimeout(ok, 2000));
+  assert.equal(await text('.setup'), 'Random turns: R U', 'Reset stops the next scramble');
   await click('#prev'); await click('#next'); // undo and redo
   assert.deepEqual(await progress(), { 333: { 2: 1 } });
   await click('#scramble-sim');
@@ -655,12 +658,19 @@ try {
   await b.evaluate(`localStorage.setItem('cubecoach:challenge', JSON.stringify({ version: 1, progress: { 333: { 2: 2 } } }))`);
   await openLink('collection/333', 's=R%20U&n=2', sharedReady);
   await make("U'"); await make("R'");
-  assert.equal(await message(), 'Solved in challenge: 2 turns done.');
+  assert.equal(await message(), 'Solved in challenge: 2 turns done. Next: 3 turns.');
   assert.equal(await b.evaluate(`${$('[data-turns="2"]')}.classList.contains('done')`), true);
   await shot('challenge-done');
-  await click('#challenge'); await click('#challenge'); // the next number not done
-  await b.until(`${sharedReady} && ${$('[data-turns="3"]')}.getAttribute('aria-pressed') === 'true'`);
+  // On by itself, to the next level, in full screen too.
+  await b.until(`${sharedReady} && ${$('[data-turns="3"]')}.getAttribute('aria-pressed') === 'true' && !${$('.simulator .message')}.classList.contains('win')`, 15000);
   assert.equal((await text('.setup')).split(' ').length, 5, 'three turns');
+  await b.evaluate(`localStorage.setItem('cubecoach:challenge', JSON.stringify({ version: 1, progress: { 333: { 2: 3 } } }))`);
+  await openLink('collection/333', 's=R%20U&n=2', sharedReady);
+  await mouse('.full-screen'); await b.until($('.simulator.full'));
+  await make("U'"); await make("R'");
+  assert.ok(await b.evaluate(`(() => { const m = ${$('.simulator .message')}, r = m.getBoundingClientRect(); return m.classList.contains('win') && m.textContent === 'Solved in challenge: 2 turns done. Next: 3 turns.' && r.height > 0 && r.bottom <= innerHeight; })()`), 'highlighted in full screen');
+  await b.until(`${sharedReady} && ${$('[data-turns="3"]')}.getAttribute('aria-pressed') === 'true' && ${$('.setup')}.textContent !== 'Random turns: R U'`, 15000);
+  await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
   // Links that do not fit, a box that keeps its shape, and no clipboard.
   await openLink('collection/333', 's=R%20Q', `${$('.simulator .message')}.textContent !== ''`);
   assert.equal(await message(), "The shared link's scramble does not fit this puzzle.");
@@ -677,7 +687,7 @@ try {
   await b.until(`(${on('collection/3x4x5')}) && ${sharedReady} && ${$('#break-shape')}.checked === false`, 60000);
   await go('collection/333', $('.view.turnable'));
   await settled(undefined, 8);
-  done('challenge mode: counted once by hand, not after Solve, done at three; shared links, good and bad');
+  done('challenge mode: counted once by hand, not after Solve, done at three, then on by itself; shared links, good and bad');
 
   await b.evaluate(`void (${player}.tempoScale = 0.5)`);
   await click('#reset');

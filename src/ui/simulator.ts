@@ -22,6 +22,9 @@ import { gridHold, holderOf, solidHold, turnByDragging, viewsOf } from './draggi
 import { h } from './dom';
 import { fullScreenButton, stackViews } from './fullscreen';
 
+/** A solved challenge stays in sight this long, ms, before the next scramble comes. */
+const NEXT_AFTER = 1500;
+
 /** Small line drawings, 16 by 16, for the buttons that full screen and phones show as icons only. */
 const ICONS = {
   play: 'M5 2.8v10.4L13 8z',
@@ -284,14 +287,20 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       let count: number;
       try { count = store!.addChallengeSolve(puzzle.id, challenge.turns); } catch { say(t('saveFailed')); return; }
       readProgress();
-      say(t(count >= DONE_AFTER ? 'challengeFinished' : 'challengeSolved', { n: challenge.turns, k: count, of: DONE_AFTER }));
+      // Then on by itself: the same number of turns until it is done, then the next level.
+      const at = CHALLENGE_TURNS.indexOf(challenge.turns), done = count >= DONE_AFTER;
+      const next = done ? CHALLENGE_TURNS[Math.min(at + 1, CHALLENGE_TURNS.length - 1)] : challenge.turns;
+      say(`${t(done ? 'challengeFinished' : 'challengeSolved', { n: challenge.turns, k: count, of: DONE_AFTER })} ${t(next === challenge.turns ? 'challengeAgain' : 'challengeNext', { n: next })}`);
+      message.classList.add('win');
+      const mine = job, ours = challenge;
+      setTimeout(() => { if (mine === job && challenge === ours && !signal.aborted) { stop(); void doChallenge(next); } }, NEXT_AFTER);
     }
 
     // ---- controls
     const button = (label: string, f: () => void, props: Record<string, string> = {}) =>
       h('button', { type: 'button', onclick: act(f), ...props }, label);
     const message = h('p', { class: 'message', role: 'status' });
-    const say = (text: string) => { message.textContent = text; };
+    const say = (text: string) => { message.textContent = text; message.classList.remove('win'); };
     const shown = (step: string) => (reverse ? invert(step, half) : step);
 
     const turnButtons: [HTMLButtonElement, string][] = [];

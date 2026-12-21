@@ -90,6 +90,8 @@ const TEXT = {
   challengeDone: '{n} turns: done ({k} solved)',
   challengeSolved: 'Solved in challenge: {n} turns, {k} of {of}.',
   challengeFinished: 'Solved in challenge: {n} turns done.',
+  challengeAgain: 'Another one is coming.',
+  challengeNext: 'Next: {n} turns.',
   challengeHelped: 'Solved, but with Solve: it does not count.',
   challengeRescramble: 'Rescramble',
   share: 'Copy link',
