@@ -7,7 +7,19 @@ export interface Solve { id: string; puzzle: string; ms: number; at: number; pen
 const SOLVES = 'cubecoach:solves';
 const UNREADABLE = 'cubecoach:unreadable:';
 const SETTINGS = 'cubecoach:settings';
+const CHALLENGE = 'cubecoach:challenge';
+/** Not under UNREADABLE: the warning there is about times. */
+const UNREADABLE_CHALLENGE = 'cubecoach:unreadable-challenge:';
 const VERSION = 1;
+
+/** Challenge progress of one puzzle: how often a scramble of each number of turns was solved. */
+export type Progress = Record<number, number>;
+/** Solves of one number of turns that mark it as done. */
+export const DONE_AFTER = 3;
+export const CHALLENGE_TURNS = { min: 2, max: 30 } as const;
+
+const isProgress = (x: any): x is Progress => !!x && typeof x === 'object' && !Array.isArray(x) &&
+  Object.entries(x).every(([n, k]) => /^\d+$/.test(n) && Number.isInteger(k) && (k as number) >= 0);
 
 const isSolve = (x: any): x is Solve =>
   !!x && typeof x === 'object' && typeof x.id === 'string' && x.id !== '' && typeof x.puzzle === 'string' && x.puzzle !== '' &&
@@ -57,12 +69,34 @@ export class Store {
   unreadable(): string[] { return this.unreadableKeys().map((k) => this.s.getItem(k)!); }
   discardUnreadable(): void { this.unreadableKeys().forEach((k) => this.s.removeItem(k)); }
 
+  /** Unreadable progress is set aside under its own key, never dropped. */
+  private allProgress(): Record<string, Progress> {
+    const text = this.s.getItem(CHALLENGE);
+    if (text === null) return {};
+    try {
+      const data = JSON.parse(text);
+      if (data?.version === VERSION && data.progress && typeof data.progress === 'object' && Object.values(data.progress).every(isProgress)) return data.progress;
+    } catch { /* set aside below */ }
+    this.s.setItem(UNREADABLE_CHALLENGE + newId(), text);
+    this.s.removeItem(CHALLENGE);
+    return {};
+  }
+  progress(puzzle: string): Progress { return this.allProgress()[puzzle] ?? {}; }
+  /** Counts one solve of a scramble of `turns` turns, and gives the new count. Re-reads first, as `change` does. */
+  addChallengeSolve(puzzle: string, turns: number): number {
+    const all = this.allProgress(), mine = { ...all[puzzle] }, count = (mine[turns] ?? 0) + 1;
+    mine[turns] = count;
+    this.s.setItem(CHALLENGE, JSON.stringify({ version: VERSION, progress: { ...all, [puzzle]: mine } }));
+    return count;
+  }
+
   settings(): Settings {
     let saved: any = {};
     try { saved = JSON.parse(this.s.getItem(SETTINGS) ?? '{}') ?? {}; } catch { /* defaults */ }
     return {
       inspection: saved.inspection === true,
       breakShape: saved.breakShape !== false,
+      ...(typeof saved.timerPuzzle === 'string' ? { timerPuzzle: saved.timerPuzzle } : {}),
     };
   }
   saveSettings(change: Partial<Settings>): void {
@@ -70,5 +104,5 @@ export class Store {
   }
 }
 
-/** `breakShape`: turns may bring a rectangular cube out of its shape. */
-export interface Settings { inspection: boolean; breakShape: boolean }
+/** `breakShape`: turns may bring a rectangular cube out of its shape. `timerPuzzle`: the puzzle last chosen on the timer page. */
+export interface Settings { inspection: boolean; breakShape: boolean; timerPuzzle?: string }

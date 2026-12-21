@@ -8,12 +8,13 @@ import { gearSolid } from '../sim/gear';
 import { mirrorSolid } from '../sim/mirror';
 import { rediSolid } from '../sim/redi';
 import { applied, fresh, goTo, invert, steps, turn, withSolution, type Session } from '../sim/session';
-import { solve, type Solver } from '../sim/solve';
+import { isSolved, solve, type Solver } from '../sim/solve';
 import { canTurnSlab, slabSolid } from '../sim/slabs';
 import { canSlice, square1Solid } from '../sim/square1';
 import { solveVoid, voidSolid } from '../sim/void';
 import { halfTurns, turnsOf } from '../sim/turns';
-import { scrambler } from '../timer/scramble';
+import { CHALLENGE_TURNS, DONE_AFTER, type Progress, type Store } from '../store';
+import { challengeScramble, fits, scrambler } from '../timer/scramble';
 import { loadSearch } from '../timer/search';
 import { boxDrawing, drawOwn, gearDrawing, mirrorDrawing, rediDrawing, slabDrawing, square1Drawing, voidDrawing, type Drawing } from './box-view';
 import { gridHold, holderOf, solidHold, turnByDragging, viewsOf } from './dragging';
@@ -53,17 +54,23 @@ function search(id: string, alg: string, stop: AbortSignal): Promise<string> {
   });
 }
 
-export interface Simulator {
-  el: HTMLElement;
-  /** Starts from this scramble. */
-  show(scramble: string): void;
-  pause(): void;
+export interface Simulator { el: HTMLElement }
+/** A scramble from a shared link. `turns`: a challenge of that many turns. */
+export interface Shared { scramble: string; turns?: number }
+
+export interface SimulatorOptions {
+  /** Asked for one more control when the others appear. */
+  extra?: () => HTMLElement;
+  /** Keeps the challenge progress. Without it there is no challenge mode. */
+  store?: Store;
+  /** Where to start. */
+  shared?: Shared;
+  /** The address that opens this puzzle with a scramble. Without it there is nothing to share. */
+  link?: (scramble: string, turns?: number) => string;
 }
 
-/** A puzzle to turn, step through and solve. `signal` ends it when the user leaves the page. `extra` is asked for one more control when the others appear. */
-export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () => HTMLElement): Simulator {
-  let wanted: string | undefined; // asked for before the simulator was loaded
-  const sim = { show: (scramble: string) => { wanted = scramble; }, pause: () => {} };
+/** A puzzle to turn, step through and solve, and a challenge. `signal` ends it when the user leaves the page. */
+export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, store, shared, link }: SimulatorOptions = {}): Simulator {
   const view = h('div', { class: 'view' + (puzzle.flat ? ' flat' : '') });
   const root = h('section', { class: 'simulator', 'aria-label': t('simulator') }, view);
   root.append(fullScreenButton(root, signal));
@@ -75,7 +82,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
     });
   };
   load();
-  return { el: root, show: (scramble) => sim.show(scramble), pause: () => sim.pause() };
+  return { el: root };
 
   async function start(): Promise<void> {
     // Large, and only needed here.
@@ -100,6 +107,11 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
     let s: Session = fresh([], half);
     let busy = false, playing = false, reverse = false;
     let job = 0; // a newer action makes an older answer or animation end irrelevant
+    /** Where the scramble came from, for its label. */
+    let origin: 'official' | 'random' | 'shared' = 'random';
+    /** A challenge: the number of turns, its scramble once made, and whether that was counted, or solved with Solve and so does not count. */
+    let challenge: { turns: number; of?: string[]; counted: boolean; helped: boolean } | undefined;
+    let progress: Progress = {};
 
     // ---- the picture: the state before the step, plus that one step to animate
     let onEnd: (() => void) | undefined, moving = false;
@@ -146,7 +158,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
       next();
     }
 
-    const act = (f: () => void) => () => { stop(); busy = false; say(''); f(); draw(); };
+    const act = (f: () => void) => () => { stop(); busy = false; say(''); shareField.hidden = true; f(); draw(); };
     /** `drawn`: the same turn in the direction it should be seen to go, for half turns. */
     function doTurn(step: string, drawn = step): void {
       if (step === '/' && !canSlice(kpuzzle.defaultPattern().applyAlg(applied(s).join(' ')))) { say(t('simBlocked')); return; }
@@ -162,6 +174,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
         const text = await scrambler.next(puzzle);
         if (mine !== job || signal.aborted) return;
         s = fresh(steps(text), half); say(''); picture(applied(s));
+        origin = puzzle.event ? 'official' : 'random';
       } catch {
         if (mine !== job) return;
         say(t('simNoScramble'));
@@ -176,8 +189,49 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
       if (mine !== job || signal.aborted) return;
       busy = false;
       if (found.steps.length === 0) say(t('simSolved'));
-      else { s = withSolution(asked, found.steps, found.kind); say(''); }
+      else {
+        s = withSolution(asked, found.steps, found.kind); say('');
+        if (challenge) challenge.helped = true;
+      }
       draw();
+    }
+
+    // ---- challenge: exactly so many random turns, solved by hand
+    function readProgress(): void {
+      try { progress = store?.progress(puzzle.id) ?? {}; } catch { progress = {}; }
+    }
+    /** The fewest turns not yet done. */
+    const nextTurns = (): number => {
+      readProgress();
+      for (let n: number = CHALLENGE_TURNS.min; n <= CHALLENGE_TURNS.max; n++) if ((progress[n] ?? 0) < DONE_AFTER) return n;
+      return CHALLENGE_TURNS.max;
+    };
+    async function doChallenge(turns: number): Promise<void> {
+      const mine = job;
+      challenge = { turns, counted: false, helped: false };
+      busy = true; say(t('scrambling')); draw();
+      try {
+        const text = await challengeScramble(puzzle, turns);
+        if (mine !== job || signal.aborted) return;
+        s = fresh(steps(text), half); say(''); picture(applied(s));
+        origin = 'random';
+        challenge.of = s.scramble;
+      } catch {
+        if (mine !== job) return;
+        say(t('simNoScramble'));
+      }
+      busy = false; draw();
+    }
+    /** Counts a challenge once, when the user's own turns solve it. */
+    function checkSolved(): void {
+      if (!challenge || challenge.counted || challenge.of !== s.scramble || s.pos === 0) return; // Reset and steps keep the scramble's list
+      if (!isSolved(kpuzzle.defaultPattern().applyAlg(applied(s).join(' ')))) return;
+      challenge.counted = true;
+      if (challenge.helped) { say(t('challengeHelped')); return; }
+      let count: number;
+      try { count = store!.addChallengeSolve(puzzle.id, challenge.turns); } catch { say(t('saveFailed')); return; }
+      readProgress();
+      say(t(count >= DONE_AFTER ? 'challengeFinished' : 'challengeSolved', { n: challenge.turns, k: count, of: DONE_AFTER }));
     }
 
     // ---- controls
@@ -204,7 +258,43 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
     } });
     const count = h('span', { class: 'count', id: 'count' });
     const solveButton = button(t('simSolve'), () => { void doSolve(); }, { id: 'solve' });
-    const scrambleButton = button(t('simScramble'), () => { void doScramble(); }, { id: 'scramble-sim' });
+    const scrambleButton = button(t('simScramble'), () => { void (challenge ? doChallenge(challenge.turns) : doScramble()); }, { id: 'scramble-sim' });
+    // In a challenge, Reset goes back to the scramble.
+    const resetButton = button(t('simReset'), () => { s = fresh(challenge ? s.scramble : [], half); picture(applied(s)); }, { id: 'reset' });
+
+    const challengeBox = h('input', { type: 'checkbox', id: 'challenge', onchange: act(() => {
+      if (challengeBox.checked) void doChallenge(nextTurns());
+      else challenge = undefined;
+    }) });
+    const turnChoices = Array.from({ length: CHALLENGE_TURNS.max - CHALLENGE_TURNS.min + 1 }, (_, i) => i + CHALLENGE_TURNS.min)
+      .map((n) => button(String(n), () => { void doChallenge(n); }, { 'data-turns': String(n) }));
+    const challengeNow = h('p', { class: 'challenge-now', id: 'challenge-now' });
+    const challengeRow = h('div', { class: 'challenge', hidden: true }, h('p', { class: 'soft' }, t('challengeTurns')), h('div', { class: 'turn-counts' }, ...turnChoices), challengeNow);
+    function drawChallenge(): void {
+      challengeRow.hidden = !challenge;
+      challengeBox.checked = !!challenge;
+      scrambleButton.textContent = t(challenge ? 'challengeRescramble' : 'simScramble');
+      if (!challenge) return;
+      for (const b of turnChoices) {
+        const n = Number(b.dataset.turns), k = progress[n] ?? 0;
+        b.setAttribute('aria-pressed', String(n === challenge.turns));
+        b.classList.toggle('done', k >= DONE_AFTER);
+        b.classList.toggle('begun', k > 0 && k < DONE_AFTER);
+        b.title = t(k >= DONE_AFTER ? 'challengeDone' : 'challengeCount', { n, k, of: DONE_AFTER });
+      }
+      const k = progress[challenge.turns] ?? 0;
+      challengeNow.textContent = t(k >= DONE_AFTER ? 'challengeDone' : 'challengeCount', { n: challenge.turns, k, of: DONE_AFTER });
+    }
+    if (store) addEventListener('storage', () => { readProgress(); drawChallenge(); }, { signal }); // another tab
+
+    // ---- sharing: a link that opens this puzzle with this scramble
+    const shareField = h('input', { type: 'text', class: 'share-field', readonly: true, hidden: true, 'aria-label': t('shareHere') });
+    const shareButton = button(t('share'), () => {
+      const url = link!(s.scramble.join(' '), challenge?.turns);
+      const fallback = () => { say(t('shareHere')); shareField.value = url; shareField.hidden = false; shareField.select(); };
+      if (!navigator.clipboard?.writeText) { fallback(); return; }
+      navigator.clipboard.writeText(url).then(() => say(t('shareCopied')), fallback);
+    }, { id: 'share' });
     const list = h('ol', { class: 'moves', id: 'moves' });
     const setup = h('p', { class: 'setup' });
 
@@ -217,9 +307,12 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
       play.disabled = busy || s.moves.length === 0;
       play.textContent = t(playing ? 'simPause' : 'simPlay');
       solveButton.disabled = scrambleButton.disabled = busy;
+      shareButton.disabled = busy || s.scramble.length === 0;
+      checkSolved();
+      drawChallenge();
       count.textContent = s.moves.length ? t('simCount', { at: s.pos, of: s.moves.length }) : t('simNoMoves');
       setup.hidden = s.scramble.length === 0;
-      setup.textContent = `${t(puzzle.event ? 'simScrambled' : 'simRandom')} ${s.scramble.join(' ')}`;
+      setup.textContent = `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.join(' ')}`;
       if (listed !== s.moves) {
         listed = s.moves;
         items = s.moves.map((m, i) => button(m, () => jump(i + 1)));
@@ -240,10 +333,11 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
     }
 
     root.append(
-      h('div', { class: 'bar' }, scrambleButton, solveButton, button(t('simReset'), () => { s = fresh([], half); picture([]); }, { id: 'reset' }), extra?.()),
+      h('div', { class: 'bar' }, scrambleButton, solveButton, resetButton, link && shareButton,
+        store && h('label', { class: 'check' }, challengeBox, t('challenge')), extra?.()),
+      challengeRow,
       h('div', { class: 'bar' }, prev, play, next, count),
-      message, setup, list);
-    // The timer, listening first, claims every key while it runs.
+      message, shareField, setup, list);
     addEventListener('keydown', (e) => {
       if (busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.target instanceof Element && e.target.closest('select, textarea, input:not([type=checkbox])')) return;
@@ -256,10 +350,19 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, extra?: () =>
       player.experimentalModel.playingInfo.removeFreshListener(heard);
       player.remove();
     });
-    sim.show = (scramble) => act(() => { s = fresh(steps(scramble), half); picture(applied(s)); })();
-    sim.pause = () => { if (playing) { stop(); player.pause(); draw(); } };
     draw();
-    if (wanted !== undefined) sim.show(wanted);
+    if (shared) void openShared(shared);
+    async function openShared({ scramble, turns }: Shared): Promise<void> {
+      const mine = job;
+      const ok = await fits(puzzle, scramble).catch(() => false);
+      if (mine !== job || signal.aborted) return; // the user was quicker
+      if (!ok) { say(t('shareBad')); return; }
+      if (turns !== undefined && store) { readProgress(); challenge = { turns, counted: false, helped: false }; }
+      s = fresh(steps(scramble), half); picture(applied(s));
+      origin = turns !== undefined ? 'random' : 'shared';
+      if (challenge) challenge.of = s.scramble;
+      draw();
+    }
     root.dataset.ready = '';
     startDragging().catch((e) => { if (!signal.aborted) console.error(e); });
 

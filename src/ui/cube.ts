@@ -1,10 +1,10 @@
-import { t, type Key } from '../text';
+import { t } from '../text';
 import { keepingShape, PUZZLES, puzzleById, type PuzzleType } from '../puzzles';
-import type { Store } from '../store';
+import { KEEPING } from '../sim/box';
+import { CHALLENGE_TURNS, type Store } from '../store';
 import { h } from './dom';
 import { puzzleLink } from './pictures';
-import { simulator } from './simulator';
-import { timerPanel } from './timer';
+import { simulator, type Shared } from './simulator';
 
 /** The way to the other puzzles: those of the same group, and the previous and next of all. */
 function nearby(type: PuzzleType): HTMLElement {
@@ -30,39 +30,52 @@ function nearby(type: PuzzleType): HTMLElement {
     list);
 }
 
-/** Simulator on the left, timer on the right; one below the other on a narrow screen. */
-export function cubePage(id: string, store: Store, signal: AbortSignal): HTMLElement | undefined {
+/** The address that opens this puzzle with this scramble. `turns`: it is a challenge of that many turns. */
+export function shareLink(type: PuzzleType, scramble: string, turns?: number): string {
+  const query = new URLSearchParams({ s: scramble });
+  if (turns !== undefined) query.set('n', String(turns));
+  if (type.keepsShape) query.set('shape', 'keep');
+  const id = type.keepsShape ? type.id.slice(0, -KEEPING.length) : type.id; // the page of the twin
+  return `${location.href.split('#')[0]}#/collection/${id}?${query}`;
+}
+
+/** A shared scramble in the address, if there is one. */
+export function sharedIn(query: URLSearchParams): Shared | undefined {
+  const scramble = query.get('s')?.trim(), n = Number(query.get('n'));
+  if (!scramble) return undefined;
+  return { scramble, turns: Number.isInteger(n) && n >= CHALLENGE_TURNS.min && n <= CHALLENGE_TURNS.max ? n : undefined };
+}
+
+/** The simulator, and below it the way to the other puzzles. The timer has a page of its own. */
+export function cubePage(id: string, store: Store, signal: AbortSignal, query = new URLSearchParams()): HTMLElement | undefined {
   const type = puzzleById(id);
   if (!type || type.keepsShape) return undefined; // the twin has no address: the choice below leads to it
   const cube = h('div', { class: 'cube' });
-  let parts: { sim: HTMLElement; timer: HTMLElement }, leave = new AbortController();
+  let leave = new AbortController();
   signal.addEventListener('abort', () => leave.abort());
+  let shared = sharedIn(query);
 
-  // Whether the turns may break the shape of a box. One that may not is a puzzle of its own, so both parts start again.
+  // Whether the turns may break the shape of a box. One that may not is a puzzle of its own, so the simulator starts again.
+  // A shared link says which, for this visit only.
   let back = false; // the keyboard was on the choice
-  const may = h('input', { type: 'checkbox', id: 'break-shape', checked: store.settings().breakShape, onchange: () => {
+  const may = h('input', { type: 'checkbox', id: 'break-shape', checked: shared ? query.get('shape') !== 'keep' : store.settings().breakShape, onchange: () => {
     back = document.activeElement === may;
     store.saveSettings({ breakShape: may.checked });
     leave.abort();
     leave = new AbortController();
+    shared = undefined; // it belongs to the other mode
     start();
   } });
-  const choice = h('label', { class: 'check' }, may, t('boxChanges'));
+  const choice = h('label', { class: 'check other-puzzle' }, may, t('boxChanges'));
   const offer = () => { if (back) queueMicrotask(() => may.focus()); return choice; };
 
   function start(): void {
-    const now = may.checked ? type! : keepingShape(type!), sim = simulator(now, leave.signal, type!.changesShape ? offer : undefined);
-    const timer = timerPanel(store, { type: now, signal: leave.signal, onStart: sim.pause, onShow: (scramble) => {
-      sim.show(scramble);
-      sim.el.scrollIntoView({ block: 'nearest' }); // on a phone it may be out of sight
-    } });
-    parts = { sim: sim.el, timer };
-    cube.replaceChildren(sim.el, h('div', { class: 'side' }, timer));
+    const now = may.checked || !type!.changesShape ? type! : keepingShape(type!);
+    const sim = simulator(now, leave.signal, { extra: type!.changesShape ? offer : undefined, store, shared, link: (scramble, turns) => shareLink(now, scramble, turns) });
+    cube.replaceChildren(sim.el);
   }
   start();
-  const jump = (label: Key, to: () => HTMLElement) => h('button', { type: 'button', onclick: () => to().scrollIntoView() }, t(label));
   return h('main', {}, h('div', { class: 'head' }, h('a', { class: 'back', href: '#/' }, `← ${t('allPuzzles')}`), h('h1', {}, type.name)),
-    h('div', { class: 'jump' }, jump('simulator', () => parts.sim), jump('timer', () => parts.timer)),
     cube,
     nearby(type));
 }

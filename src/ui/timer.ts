@@ -13,15 +13,12 @@ const SHOWN = 5;
 
 export interface TimerOptions {
   type: PuzzleType;
-  onStart?: () => void;
-  /** Offers the scramble to the simulator. */
-  onShow?: (scramble: string) => void;
   /** Ends the listeners when the user leaves the page. */
   signal: AbortSignal;
 }
 
 /** The timer of one puzzle, with its figures and history. */
-export function timerPanel(store: Store, { type, onStart, onShow, signal }: TimerOptions): HTMLElement {
+export function timerPanel(store: Store, { type, signal }: TimerOptions): HTMLElement {
   const puzzle = type.id;
   let { inspection } = store.settings();
   let state: State = IDLE;
@@ -37,20 +34,16 @@ export function timerPanel(store: Store, { type, onStart, onShow, signal }: Time
   // ---- scramble
   const scrambleText = h('p', { class: 'scramble', id: 'scramble' });
   const scrambleButton = h('button', { type: 'button', id: 'new-scramble', onclick: () => nextScramble() });
-  const showButton = h('button', { type: 'button', id: 'show-in-sim', onclick: () => { if (scramble) onShow?.(scramble); } }, t('showInSim'));
   let request = 0;
   function nextScramble(): void {
     const mine = ++request;
     scramble = undefined;
-    showButton.hidden = !onShow;
-    showButton.disabled = true;
     scrambleButton.textContent = t('newScramble');
     scrambleText.className = 'scramble message';
     scrambleText.textContent = t('scrambling');
     scrambler.next(type).then((text) => {
       if (mine !== request) return; // a newer one was asked for
       scramble = text;
-      showButton.disabled = false;
       scrambleText.className = 'scramble' + (text.length > 250 ? ' long' : '');
       scrambleText.textContent = text;
     }, () => {
@@ -84,7 +77,6 @@ export function timerPanel(store: Store, { type, onStart, onShow, signal }: Time
       refresh();
     }
     draw();
-    if (state.phase === 'running') onStart?.();
     if (before.phase === 'idle') loop();
   }
   function loop(): void {
@@ -201,6 +193,6 @@ export function timerPanel(store: Store, { type, onStart, onShow, signal }: Time
   return h('section', { class: 'timer', id: 'timer', 'aria-label': t('timer') },
     !type.event && h('p', { class: 'soft' }, t('simRandom')),
     scrambleText,
-    h('div', { class: 'controls' }, scrambleButton, showButton, h('label', { class: 'check' }, inspect, t('inspection'))),
+    h('div', { class: 'controls' }, scrambleButton, h('label', { class: 'check' }, inspect, t('inspection'))),
     pad, status, warning, figures, history);
 }

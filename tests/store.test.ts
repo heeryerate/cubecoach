@@ -43,3 +43,26 @@ describe('store', () => {
     expect(store.settings()).toEqual({ inspection: true, breakShape: false });
   });
 });
+
+describe('challenge progress', () => {
+  it('counts solves per puzzle and number of turns, also from another tab', () => {
+    expect(store.progress('333')).toEqual({});
+    expect(store.addChallengeSolve('333', 2)).toBe(1);
+    expect(new Store(localStorage).addChallengeSolve('333', 2)).toBe(2);
+    store.addChallengeSolve('333', 5); store.addChallengeSolve('222', 2);
+    expect(store.progress('333')).toEqual({ 2: 2, 5: 1 });
+    expect(store.progress('222')).toEqual({ 2: 1 });
+    expect(Object.keys(localStorage).every((k) => k.startsWith('cubecoach:'))).toBe(true);
+  });
+  it('sets unreadable progress aside, apart from the times', () => {
+    localStorage.setItem('cubecoach:challenge', '{"version":1,"progress":{"333":{"2":"x"}}}');
+    expect(store.progress('333')).toEqual({});
+    expect(store.addChallengeSolve('333', 2)).toBe(1);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('cubecoach:unreadable-challenge:'))).toHaveLength(1);
+    expect(store.unreadable()).toEqual([]);
+  });
+  it('remembers the puzzle of the timer page', () => {
+    store.saveSettings({ timerPuzzle: 'skewb' });
+    expect(store.settings()).toEqual({ inspection: false, breakShape: true, timerPuzzle: 'skewb' });
+  });
+});

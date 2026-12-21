@@ -6,32 +6,38 @@ import { cubePage } from './ui/cube';
 import { h } from './ui/dom';
 import { homePage } from './ui/home';
 import { tabs } from './ui/tabs';
+import { timerPage } from './ui/timer-page';
 
 const store = new Store(localStorage);
 const app = document.getElementById('app')!;
 let leave = new AbortController();
 
-function page(section: string, slug: string | undefined): HTMLElement | undefined {
-  // #/timer and #/notes were pages of their own once.
-  if (!slug) return ['', 'collection', 'timer', 'notes'].includes(section) ? homePage(store, leave.signal) : undefined;
+function page(section: string, slug: string | undefined, query: URLSearchParams): HTMLElement | undefined {
+  if (section === 'timer') return timerPage(store, leave.signal, slug);
+  // #/notes was a page of its own once.
+  if (!slug) return ['', 'collection', 'notes'].includes(section) ? homePage(store, leave.signal) : undefined;
   if (section === 'group') return (GROUPS as readonly string[]).includes(slug) ? homePage(store, leave.signal) : undefined;
-  if (section === 'collection') return cubePage(slug, store, leave.signal);
+  if (section === 'collection') return cubePage(slug, store, leave.signal, query);
   return undefined;
 }
 
-function route(): [string, string | undefined] {
-  const [section = '', slug] = location.hash.replace(/^#?\/?/, '').split('/').filter(Boolean);
-  try { return [section, slug && decodeURIComponent(slug)]; } catch { return ['?', undefined]; }
+/** `#/<section>/<slug>?<query>`. The query carries a shared scramble. */
+function route(): [string, string | undefined, URLSearchParams] {
+  const [path = '', query = ''] = location.hash.replace(/^#?\/?/, '').split('?');
+  const [section = '', slug] = path.split('/').filter(Boolean);
+  try { return [section, slug && decodeURIComponent(slug), new URLSearchParams(query)]; } catch { return ['?', undefined, new URLSearchParams()]; }
 }
 
 function render(): void {
   leave.abort();
   leave = new AbortController();
-  const [section, slug] = route();
-  const main = page(section, slug) ?? h('main', {}, h('p', {}, t('notFound')), h('p', {}, h('a', { href: '#/' }, t('allPuzzles'))));
+  const [section, slug, query] = route();
+  const main = page(section, slug, query) ?? h('main', {}, h('p', {}, t('notFound')), h('p', {}, h('a', { href: '#/' }, t('allPuzzles'))));
   main.dataset.page = slug ? `${section}/${slug}` : section;
+  const timer = h('a', { class: 'button timer-link', href: '#/timer', 'aria-current': section === 'timer' ? 'page' : undefined }, t('timer'));
   app.replaceChildren(
-    h('header', { class: main.classList.contains('home') ? 'at-home' : undefined }, h('div', { class: 'top' }, h('a', { class: 'name', href: '#/' }, 'Cube', h('span', {}, 'Coach')),
+    h('header', { class: main.classList.contains('home') ? 'at-home' : undefined }, h('div', { class: 'top' },
+      h('div', { class: 'title' }, h('a', { class: 'name', href: '#/' }, 'Cube', h('span', {}, 'Coach')), timer),
       ...tabs(main, section === 'collection' && slug ? puzzleById(slug)?.group : undefined, leave.signal))),
     main);
   const heading = slug && section !== 'group' && main.querySelector('h1')?.textContent;

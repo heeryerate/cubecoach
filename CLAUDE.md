@@ -2,12 +2,26 @@
 
 CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on hobbyplate.com at `/cubecoach/`.
 
-**Status (2026-12-20): 76 puzzles, each with simulator and timer. All of it is live at hobbyplate.com/cubecoach/.**
+**Status (2026-12-21): 76 puzzles, each with a simulator and challenge mode; one timer page for all of them; scrambles shared by link. All of it is live at hobbyplate.com/cubecoach/.**
 
 ## First version
-1. **Timer**: time solves and keep a history, per puzzle type.
+1. **Timer**: time solves and keep a history, per puzzle type. Since 2026-12-21 on a page of its own (`#/timer/<id>`), not on each cube's page.
 2. **Collection**: a page for each puzzle (first planned for the user's own puzzles with photos; dropped, see below).
 3. **Solving notes**: built, then removed at the user's request (see below).
+
+## Decisions made by the user (2026-12-21, from the todo list passed on by the HobbyPlate session)
+- The timer is a page of its own, `#/timer/<id>`, reached by the Timer link beside the title on every page. A puzzle picker chooses
+  the puzzle (the last one is remembered, `settings().timerPuzzle`); times stay per puzzle, all earlier times kept, and the main page still shows
+  the best time per puzzle. A box that can change shape is offered twice in the picker, the second time "keeping its shape" (`3x4x5-box`).
+  Cube pages have no timer, so space does nothing there.
+- Challenge mode, on every simulator (all 76): a scramble of exactly N random turns, N from 2 to 30, each a turn the simulator can make
+  (`challengeScramble`). Solving one by one's own turns counts once per scramble; after Solve it does not count. **3** solves of N mark N as done
+  (the user's choice: "at least 3"). Progress is kept on the device, `cubecoach:challenge`. In a challenge Reset goes back to the scramble and
+  Scramble becomes Rescramble (same N); Previous and Next are undo and redo.
+- Sharing a scramble: "Copy link" gives `#/collection/<id>?s=<scramble>`, with `&n=<N>` for a challenge and `&shape=keep` for a box keeping
+  its shape (for that visit only, not saved). Opening it is the import; nothing is stored on a server. A scramble that does not fit the puzzle is
+  refused (`fits`). This is not the export/import of times the user rejected below: that stays out.
+- The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
 
 ## Decisions made by the user (2026-12-18)
 - The name is CubeCoach. It covers all twisty puzzles, not only cubes.
@@ -48,22 +62,22 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   are not square make half turns only. That mode is a puzzle type of its own (`3x4x5-box`), so its times are kept apart; the main page shows the
   default mode's. A gold highlight of these cubes was removed: the user found it too outstanding.
 - The group `other` is called Square cubes and comes before the rectangular ones. Its id stays, as addresses use it. TriQuad and Melinda's 2x2x2x2 were removed at the user's wish: do not add them back unasked.
-- Every simulator can fill the screen (`src/ui/fullscreen.ts`), with its buttons; where the browser has no full screen for pages, it fills the window. The timer does not start meanwhile.
+- Every simulator can fill the screen (`src/ui/fullscreen.ts`), with its buttons; where the browser has no full screen for pages, it fills the window.
 - Phones (up to 40rem wide), the user's wish: small names and tight pictures, and the groups as a column on the left, always there on the main page, behind a menu button on a cube's page.
 - Under the pointer a puzzle's picture is a scrambled one, also in the strip below a cube (`src/ui/pictures.ts`), the user's wish. Loaded when the pointer comes to its list; not on devices without hover.
-- The group tabs are small plain text, all in sight: beside the title from 74rem, below it on narrower windows, in two rows up to 61rem. The user found boxes that ran off the edge too crowded.
+- The group tabs are small plain text, all in sight: beside the title from 80rem, below it on narrower windows, in two rows up to 61rem. The user found boxes that ran off the edge too crowded.
 - Turns are shown at 4x the library's speed, without a choice, by the user's wish: do not add the speed box back unasked.
 - 76 puzzles in 9 groups. Real scrambles where cubing.js makes them, otherwise random turns, labelled so. It can draw 18
   more, which the user had removed: 8x8 and larger cubes, Royal and Emperor Pyraminx and Tetraminx, Teraminx to Yottaminx.
   Do not add them back.
-- No pages for the user's own puzzles and no export or import: the user found them not useful. So clearing the browser's
-  data erases the times. Times saved for such pages (`c:<name>`) stay stored, unseen.
+- No pages for the user's own puzzles and no export or import of times: the user found them not useful. So clearing the browser's
+  data erases the times and the challenge progress. Times saved for such pages (`c:<name>`) stay stored, unseen. (Sharing one scramble by link, 2026-12-21, is the only export.)
 - Each cube page ends with small pictures of its group, and Previous and Next through all 76.
 - Casual timer: +2 and DNF by hand; the 15-second inspection is a setting, off at first.
 - English only (Chinese was built, then removed at the user's request).
 - "Coach" in the title is gold, as in ShotCoach. The title and the group tabs stay in sight on every page.
-- The collection is the main page. Each cube's page holds its simulator (left) and timer (right, or below on a
-  phone). No separate timer page. The main page shows the best time per cube.
+- The collection is the main page. Each cube's page holds its simulator; the timer was beside it until 2026-12-21 and now has its own page.
+  The main page shows the best time per cube.
 
 ## Constraints
 - Never invent the user's cubes, facts about them, or the user's opinions. Mark sample entries clearly as samples.
@@ -77,24 +91,26 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - Deploy: `vercel --prod --scope mo-hi-puppyhood` from this folder. The hub proxies to `cubecoach-ten.vercel.app`.
   Vercel runs the tests too. `engines` in `package.json` keeps it below Node 25, where jsdom's `localStorage` breaks.
 - `npm run dev`; `npm test`; `npm run build` (type check, tests, then Vite, so a photo with metadata stops the build).
-- `npm run e2e`: build, then drive it in headless Chrome under `/cubecoach/`, four browsers at once for the 76 pages.
+- `npm run e2e`: build, then drive it in headless Chrome under `/cubecoach/`, four browsers at once for the 76 pages (each also makes a
+  challenge of two turns and copies its link).
   `SHOTS=<folder>` saves screenshots.
 - `npm run pictures`: redraws the puzzle pictures from the simulator, solved and newly scrambled (`src/assets/scrambled/`, shown under the pointer) (`-- <id> <id>` for some). Run `npm run build` afterwards.
 
 ## Structure
 Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
 - `src/puzzles.ts`: the one puzzle list, in page order. The solve history refers to its ids, so never rename one.
-- `src/timer/`: `machine.ts` (pure state machine), `stats.ts`, `scramble.ts` (cubing.js). `src/store.ts`: history.
+- `src/timer/`: `machine.ts` (pure state machine), `stats.ts`, `scramble.ts` (cubing.js; also `challengeScramble` and `fits`, which checks a shared scramble).
+  `src/store.ts`: history, settings and challenge progress.
 - `src/sim/`: `kpuzzle.ts` (pieces and moves), `box.ts` (the rectangular cubes: cells, some empty, and what their sides show), `turns.ts` (turns read from the puzzle, random turns), `session.ts`
   (steps and position), `solve.ts` (applies each solver answer and checks it before showing it), `solver.worker.ts` (the
   general search, in a worker that is stopped at the time limit), `drag.ts` (which turns move a sticker, and in which direction
   on the screen; worked out from the puzzle's geometry, not per puzzle), `square1.ts` (the form of Square-1 in space, and blocked slices, which cubing.js does not check),
   `redi.ts` and `void.ts` (the forms of Redi Cube and Void Cube, on what they share, `blocks.ts`), `mirror.ts` (the form of the Mirror Cubes, which changes), `gear.ts` (the whole Gear Cube: pieces, turns, form and search), `slabs.ts` (the 3x3x9 Cube: the same, and its scramble).
-- `src/ui/home.ts`: the main page. `src/ui/cube.ts`: a cube's page (`#/collection/<id>`): `simulator.ts`,
-  `dragging.ts` (pointer events and arrows), `box-view.ts` (draws the rectangular cubes, Square-1, Redi Cube, Void Cube, Mirror Cube, Gear Cube and 3x3x9 Cube with three.js), `timer.ts`
+- `src/ui/home.ts`: the main page. `src/ui/timer-page.ts`: the timer (`#/timer/<id>`), around `timer.ts`. `src/ui/cube.ts`: a cube's page
+  (`#/collection/<id>?s=…`, and `shareLink`): `simulator.ts` (also challenge mode and Copy link),
+  `dragging.ts` (pointer events and arrows), `box-view.ts` (draws the rectangular cubes, Square-1, Redi Cube, Void Cube, Mirror Cube, Gear Cube and 3x3x9 Cube with three.js),
   and the strip of nearby puzzles. `src/ui/backup.ts`: only the warning about unreadable times.
-- Keys on a cube page: space is the timer's, left and right arrows the simulator's. The timer listens first and claims
-  every key while it runs.
+- Keys: on the timer page space is the timer's, and it claims every key while it runs. On a cube page left and right arrows step the simulator.
 - `src/text.ts` holds the interface text; `src/ui/` the pages.
 
 ## Adding a puzzle
