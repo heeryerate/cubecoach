@@ -734,9 +734,9 @@ try {
     assert.equal(await can(), true);
     await click('#bookmark');
     assert.equal(await marked(), '1 2 3', 'the free number is taken');
-    // Full screen: small, without their ×, and they work.
+    // Full screen: small, with their ×, and they work.
     await mouse('.full-screen'); await b.until($('.simulator.full'));
-    assert.ok(await b.evaluate(`(() => { const r = ${$('[data-bookmark="1"]')}.getBoundingClientRect(); return r.height > 0 && r.height <= 40 && r.bottom <= innerHeight && ${$('.unmark')}.offsetParent === null && ${$('#bookmark')}.offsetParent !== null; })()`), 'bookmarks in full screen');
+    assert.ok(await b.evaluate(`(() => { const r = ${$('[data-bookmark="1"]')}.getBoundingClientRect(); return r.height > 0 && r.height <= 40 && r.bottom <= innerHeight && ${$('.unmark')}.offsetParent !== null && ${$('#bookmark')}.offsetParent !== null; })()`), 'bookmarks in full screen, with their ×');
     await shot('bookmarks-full');
     await click('[data-bookmark="1"]'); await still();
     assert.equal(await steps(), 'Step 3 of 5');
@@ -873,7 +873,7 @@ try {
   { const at = await spot(.01, .97); await press('mousePressed', at); await pull(at, { x: .8, y: -.6 }, 60); await press('mouseReleased', at); }
   await still(); await wait(500); // the view swings on a little
   const small = await sizeOf('.view'), turnedTo = await angle();
-  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#solve', '.full-screen'], WAITING = ['#play', '#count', '#moves', '.setup', '#share', '#challenge'];
+  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#bookmark', '.full-screen'], WAITING = ['#play', '#count', '#moves', '.setup', '#share', '#challenge', '#solve', '.group-name'];
   /** In full screen: the views take nearly all of it, and only small undo, redo, Reset, Scramble, Solve and Exit are in sight. */
   const fullLooks = async (name, side = false) => {
     const [vw, vh] = await sizeOf('.view'), [w, h] = await b.evaluate('[innerWidth, innerHeight]');
@@ -942,10 +942,10 @@ try {
   await click('#reset'); await still(); assert.equal(await list(), '');
   const setupBefore = await text('.setup');
   await click('#scramble-sim'); await b.until(`${$('.setup')}.textContent !== ${JSON.stringify(setupBefore)} && !${$('#solve')}.disabled`, 30000);
-  await click('#solve'); await b.until(`${$('#solution-kind')} && !${$('#solve')}.disabled`, 60000);
   // A message, as a solved challenge gives, shows in the row.
   assert.ok(await b.evaluate(`(() => { const m = ${$('.message')}; m.textContent = 'Solved in challenge: 2 turns, 1 of 3.'; const r = m.getBoundingClientRect(), ok = m.offsetParent !== null && r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; m.textContent = ''; return ok; })()`), 'the message is in sight');
-  await fullLooks('after Solve');
+  await fullLooks('after Scramble');
+  assert.ok(await b.evaluate(`${$('#scramble-sim .label')}.offsetParent !== null`), 'Scramble keeps its word on a wide screen');
   await shot('full-solved');
   await mouse('.full-screen'); await b.until(`!${isFull}`);
   assert.ok(await b.evaluate(`${JSON.stringify(WAITING)}.every((s) => document.querySelector(s).offsetParent !== null) && ${$('#prev .label')}.offsetParent !== null && ${$('#prev .icon')}.getBoundingClientRect().width === 0`), 'all back, with words');
@@ -1135,12 +1135,20 @@ try {
     assert.ok(await b.evaluate(`['#prev', '#play', '#next', '#reset', '#share', '#bookmark'].every((s) => { const e = document.querySelector(s); return e.querySelector('.icon').getBoundingClientRect().width > 0 && e.querySelector('.label').offsetParent === null && e.getAttribute('aria-label') && e.title; })`), 'icons, named');
     assert.deepEqual(await b.evaluate(`[${$('#count')}.textContent, ${$('.count-short')}.textContent, ${$('#count')}.offsetParent === null, ${$('.count-short')}.offsetParent !== null]`), ['Step 3 of 3', '3/3', true, true]);
     assert.equal(await b.evaluate(`!!${$('.drag-hint')}`), false, 'no hint');
-    if (width === 390) {
-      await shot('phone-buttons');
+    assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.simulator .group')].map((g) => [g.getAttribute('role'), g.getAttribute('aria-label'), g.querySelector('.group-name').offsetParent !== null])`),
+      [['group', 'Puzzle', true], ['group', 'Steps', true], ['group', 'Bookmarks', true]], 'labelled groups');
+    {
+      if (width === 390) await shot('phone-buttons');
       await mouse('.full-screen'); await b.until($('.simulator.full'));
+      // One line: undo, redo, Reset, Scramble as an icon, Bookmark, 1 2 3 with their ×; no Solve.
+      const row = await b.evaluate(`(() => { const items = [...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent && !e.closest('.view') && !e.classList.contains('full-screen')); const mids = items.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return [Math.max(...mids) - Math.min(...mids) < 6, items.length]; })()`);
+      assert.deepEqual(row, [true, 11], `${width}: full screen in one line`);
+      assert.deepEqual(await b.evaluate(`[${$('#solve')}.offsetParent, ${$('#scramble-sim .icon')}.getBoundingClientRect().width > 0, ${$('#scramble-sim .label')}.offsetParent, ${$('#scramble-sim')}.getAttribute('aria-label')]`), [null, true, null, 'Rescramble'], 'no Solve; Scramble as a named icon');
       assert.ok(await b.evaluate(`[...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })`), 'every button of full screen on the screen');
       assert.equal(await b.evaluate(`[...document.querySelectorAll('[data-bookmark]')].filter((e) => e.offsetParent).length`), 3);
-      await shot('phone-full-bookmarks');
+      if (width === 390) await shot('phone-full-bookmarks');
+      await click('[data-bookmark="2"] + .unmark');
+      assert.equal(await b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark).join(' ')`), '1 3', 'a bookmark removed in full screen');
       await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
     }
   }

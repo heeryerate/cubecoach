@@ -28,13 +28,14 @@ const ICONS = {
   pause: 'M5.5 3v10M10.5 3v10',
   link: 'M6.8 9.2a3 3 0 0 0 4.2 0l2.1-2.1a3 3 0 0 0-4.2-4.2l-.9.9M9.2 6.8a3 3 0 0 0-4.2 0L2.9 8.9a3 3 0 0 0 4.2 4.2l.9-.9',
   bookmark: 'M4 2h8v12l-4-3.2L4 14z',
+  shuffle: 'M1.5 4.5h2.2c3 0 4.6 7 7.6 7h2.7M1.5 11.5h2.2c1.2 0 2.1-1 2.8-2.3M9.5 6.8c.7-1.3 1.6-2.3 2.8-2.3h1.7M12.2 2.5l2 2-2 2M12.2 9.5l2 2-2 2',
   prev: 'M5 3 2 6l3 3M2 6h7.5a3.5 3.5 0 0 1 0 7H6',
   next: 'M11 3l3 3-3 3M14 6H6.5a3.5 3.5 0 0 0 0 7H10',
   reset: 'M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.5 1v3.5H9',
   view: 'M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M8 5.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5',
 } as const;
 /** Gives a button an icon, which full screen and phones show in place of its words. Its name stays for hover and screen readers. */
-function withIcon<B extends HTMLElement>(button: B, icon: keyof typeof ICONS): B {
+function withIcon<B extends HTMLElement>(button: B, icon: keyof typeof ICONS, kind = 'with-icon'): B {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   svg.setAttribute('viewBox', '0 0 16 16');
   svg.setAttribute('aria-hidden', 'true');
@@ -43,7 +44,7 @@ function withIcon<B extends HTMLElement>(button: B, icon: keyof typeof ICONS): B
   svg.append(path);
   const name = button.textContent ?? '';
   button.replaceChildren(svg, h('span', { class: 'label' }, name));
-  button.classList.add('with-icon');
+  button.classList.add(kind);
   return label(button, name);
 }
 /** Names a button that has an icon, and changes the icon too if one is given. */
@@ -54,6 +55,12 @@ function label<B extends HTMLElement>(button: B, name: string, icon?: keyof type
   button.setAttribute('aria-label', name);
   button.title = name;
   return button;
+}
+
+/** Buttons of one kind, under a small name. */
+function group(name: string, ...items: (HTMLElement | false | undefined)[]): HTMLElement {
+  return h('div', { class: 'group', role: 'group', 'aria-label': name },
+    h('span', { class: 'group-name', 'aria-hidden': 'true' }, name), h('div', { class: 'group-buttons' }, ...items));
 }
 
 /** Puzzles of one kind that are drawn here, not by the library. */
@@ -304,7 +311,8 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     } }, t('simPlay')), 'play');
     const count = h('span', { class: 'count', id: 'count' }), countShort = h('span', { class: 'count-short', 'aria-hidden': 'true' });
     const solveButton = button(t('simSolve'), () => { void doSolve(); }, { id: 'solve' });
-    const scrambleButton = button(t('simScramble'), () => { void (challenge ? doChallenge(challenge.turns) : doScramble()); }, { id: 'scramble-sim' });
+    // A word, except in full screen on a phone.
+    const scrambleButton = withIcon(button(t('simScramble'), () => { void (challenge ? doChallenge(challenge.turns) : doScramble()); }, { id: 'scramble-sim' }), 'shuffle', 'word-icon');
     // In a challenge, Reset goes back to the scramble.
     const resetButton = withIcon(button(t('simReset'), () => { s = fresh(challenge ? s.scramble : [], half); picture(applied(s)); }, { id: 'reset' }), 'reset');
 
@@ -318,7 +326,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     function drawChallenge(): void {
       challengeRow.hidden = !challenge;
       challengeBox.checked = !!challenge;
-      scrambleButton.textContent = t(challenge ? 'challengeRescramble' : 'simScramble');
+      label(scrambleButton, t(challenge ? 'challengeRescramble' : 'simScramble'));
       if (!challenge) return;
       for (const b of turnChoices) {
         const n = Number(b.dataset.turns), k = progress[n] ?? 0;
@@ -405,10 +413,11 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     }
 
     root.append(
-      h('div', { class: 'bar' }, scrambleButton, solveButton, resetButton, link && shareButton,
+      h('div', { class: 'bar' }, group(t('groupPuzzle'), scrambleButton, solveButton, resetButton, link && shareButton),
         store && h('label', { class: 'check' }, challengeBox, t('challenge')), extra?.()),
       challengeRow,
-      h('div', { class: 'bar' }, prev, play, next, count, countShort, h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el))),
+      h('div', { class: 'bar' }, group(t('groupSteps'), prev, play, next, count, countShort),
+        group(t('groupBookmarks'), h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el)))),
       message, shareField, setup, list);
     addEventListener('keydown', (e) => {
       if (busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;

@@ -25,7 +25,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   turned around by dragging but locked, so no layer turns (`src/ui/scrambled.ts`). Behind the checkbox "Show scrambled puzzle", **off at first**
   (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.
 - Full screen (a later todo item, same day): the puzzle as large as fits, Front and Back both, side by side or one above the other (the user's
-  choice). Only undo (Previous), redo (Next), Reset, Scramble and Solve stay, small, in one row along the bottom (a column at the right on a phone
+  choice). Only undo (Previous), redo (Next), Reset and Scramble stay, small (Solve was taken out later the same day; bookmarks were added), in one row along the bottom (a column at the right on a phone
   on its side); undo, redo and Reset as icons, named on hover and for screen readers. Play, the step count, Copy link, Challenge, the scramble
   and the move list wait until full screen ends. The message still shows in the row. Clock keeps its turn buttons, as it cannot be dragged.
   The library's own framing leaves the room around the puzzle for dragging the view.
@@ -42,6 +42,11 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   undo, play, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Copy link,
   Previous, Play, Next and Bookmark show as icons there (`withIcon`, named on hover and for screen readers). In full screen on a phone upright
   the bookmarks have a row of their own. No hint under the puzzle ("Drag a block along an arrow…", also Loopover's): the user had it removed.
+- The controls under a puzzle (later the same day, the user's choice of three mock-ups): labelled groups, small capitals above each
+  (`group()` in `simulator.ts`): PUZZLE (Scramble, Solve, Reset, Copy link; Challenge at the right end of that row), STEPS (undo, play, redo,
+  the count), BOOKMARKS (Bookmark, 1 2 3). Full screen has no Solve (the user: not needed there): one line of undo, redo, Reset, Scramble,
+  Bookmark and 1 2 3, each bookmark with its ×, so it can be removed there too. On an upright phone Scramble is a shuffle icon there
+  (`word-icon`); everywhere else it keeps its word.
 - The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
 
 ## Decisions made by the user (2026-12-18)

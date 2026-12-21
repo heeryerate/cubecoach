@@ -182,7 +182,13 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 .arrows .meant rect { fill: #ffb81f; }
 .view twisty-player { width: 100%; height: 100%; }
 .view.flat { background: #fbfcfb; color: #17201e; } /* the flat drawing has black lines */
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; }
+.bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 1.25rem; margin-top: .75rem; }
+/* Buttons of one kind, under a small name: Puzzle, Steps, Bookmarks */
+.group { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.group-name { font-size: .66rem; font-weight: 650; line-height: 1.2; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); padding-left: .15rem; }
+.group-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.bar > .group + .check { margin-left: auto; }
+.word-icon .icon { display: none; }
 /* ---- a simulator that fills the screen */
 .simulator { position: relative; }
 .full-screen { position: absolute; top: .5rem; right: .5rem; white-space: nowrap; display: flex; align-items: center; gap: .4rem; font-size: .85rem; min-height: 2rem; padding: .2rem .7rem; }
@@ -190,17 +196,15 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 :root:has(.simulator.full) { overflow: hidden; scrollbar-gutter: auto; }
 /* Full: the views take the screen; one thin row keeps undo, redo, Reset, Scramble and Solve, and the message. The rest waits, unchanged. */
 .simulator.full { position: fixed; inset: 0; z-index: 8; width: auto; height: auto; padding: .5rem; background: var(--bg); overflow: hidden;
-  display: grid; grid-template: minmax(0, 1fr) max-content max-content / repeat(6, max-content) minmax(0, 1fr); gap: .4rem; align-items: center; }
+  display: grid; grid-template: minmax(0, 1fr) max-content max-content / repeat(5, max-content) minmax(0, 1fr); gap: .4rem; align-items: center; }
 .full > :not(.view, .full-screen, .bar, .message, .turns) { display: none; }
-.full .bar { display: contents; }
-.full .bar > :not(#prev, #next, #reset, #scramble-sim, #solve, .marks) { display: none; }
-.full .marks { grid-area: 2 / 6; gap: .3rem; }
-.full .mark .unmark { display: none; }
-.full .mark [data-bookmark] { border-radius: 10px; padding-inline: .5rem; }
+.full .bar, .full .group, .full .group-buttons { display: contents; }
+.full .group-name, .full .bar > :not(.group), .full .group-buttons > :not(#prev, #next, #reset, #scramble-sim, .marks) { display: none; }
+.full .marks { grid-area: 2 / 5; gap: .3rem; flex-wrap: nowrap; }
 .full > .view { grid-area: 1 / 1 / 2 / -1; height: auto; min-height: 0; align-self: stretch; }
 .full #prev { grid-area: 2 / 1; } .full #next { grid-area: 2 / 2; } .full #reset { grid-area: 2 / 3; }
-.full #scramble-sim { grid-area: 2 / 4; } .full #solve { grid-area: 2 / 5; }
-.full .message { grid-area: 2 / 7; margin: 0; min-height: 0; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.full #scramble-sim { grid-area: 2 / 4; }
+.full .message { grid-area: 2 / 6; margin: 0; min-height: 0; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .full .turns { grid-area: 3 / 1 / 4 / -1; margin: 0; gap: .3rem; }
 .full button { min-height: 2rem; padding: .15rem .55rem; font-size: .85rem; }
 .full .with-icon:not([hidden]) { display: grid; place-items: center; width: 2.25rem; padding: 0; }
@@ -212,22 +216,28 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 #play[aria-label=Pause] .icon path { fill: none; }
 .full > .full-screen { top: 1rem; right: 1rem; }
 @media (max-width: 40rem) { /* a phone upright: the bookmarks get a row of their own, so nothing runs off the edge */
-  .simulator.full { grid-template-rows: minmax(0, 1fr) max-content max-content max-content; }
-  .full .marks { grid-area: 3 / 1 / 4 / -1; }
-  .full .message { grid-area: 3 / 1 / 4 / -1; justify-self: end; max-width: 50%; }
+  .simulator.full { grid-template-rows: minmax(0, 1fr) max-content max-content max-content; gap: .4rem .3rem; }
+  .full .message { grid-area: 3 / 1 / 4 / -1; }
   .full .turns { grid-area: 4 / 1 / 5 / -1; }
+  /* One line: undo, redo, Reset, Scramble as a shuffle icon, Bookmark, 1 2 3 with their × */
+  .full .with-icon:not([hidden]), .full #scramble-sim { display: grid; place-items: center; width: 2.125rem; padding: 0; }
+  .full #scramble-sim .icon { display: block; }
+  .full #scramble-sim .label { display: none; }
+  .full .marks { gap: .25rem; }
+  .simulator.full .mark [data-bookmark] { padding-inline: .45rem .1rem; }
+  .simulator.full .mark .unmark { padding-inline: .2rem .4rem; }
 }
 @media (max-height: 30rem) and (orientation: landscape) { /* a phone on its side: the row becomes a column at the right edge */
-  .simulator.full { grid-template: repeat(7, max-content) minmax(0, 1fr) max-content / minmax(0, 1fr) max-content; }
+  .simulator.full { grid-template: repeat(6, max-content) minmax(0, 1fr) max-content / minmax(0, 1fr) max-content; }
   .full > .view { grid-area: 1 / 1 / -1 / 2; }
   .full #prev { grid-area: 1 / 2; } .full #next { grid-area: 2 / 2; } .full #reset { grid-area: 3 / 2; }
-  .full #scramble-sim { grid-area: 4 / 2; } .full #solve { grid-area: 5 / 2; }
+  .full #scramble-sim { grid-area: 4 / 2; }
   .full .with-icon:not([hidden]) { width: auto; }
-  .full .marks { grid-area: 6 / 2; max-width: 9rem; }
+  .full .marks { grid-area: 5 / 2; max-width: 10rem; flex-wrap: wrap; }
   .full .marks > #bookmark { flex: 1 0 100%; }
-  .full > .full-screen { position: static; grid-area: 7 / 2; justify-content: center; }
-  .full .turns { grid-area: 8 / 2; align-self: start; max-width: 9rem; max-height: 100%; overflow-y: auto; }
-  .full .message { grid-area: 9 / 2; max-width: 7rem; white-space: normal; }
+  .full > .full-screen { position: static; grid-area: 6 / 2; justify-content: center; }
+  .full .turns { grid-area: 7 / 2; align-self: start; max-width: 10rem; max-height: 100%; overflow-y: auto; }
+  .full .message { grid-area: 8 / 2; max-width: 7rem; white-space: normal; }
 }
 button:disabled { opacity: .4; cursor: default; }
 .count { margin: 0 .5rem; font-variant-numeric: tabular-nums; }
@@ -302,7 +312,8 @@ button:disabled { opacity: .4; cursor: default; }
   .view { height: 13rem; }
   .simulator:not(.full) .full-screen span { display: none; }
   /* Two rows of buttons: icons where there is one, smaller words, the step as 9/9 */
-  .simulator .bar { gap: .3rem; margin-top: .6rem; }
+  .simulator .bar { gap: .3rem .6rem; margin-top: .6rem; }
+  .simulator .group-buttons { gap: .3rem; }
   .simulator .bar button { font-size: .9rem; padding-inline: .5rem; min-height: 2.25rem; }
   .simulator .with-icon:not([hidden]) { display: grid; place-items: center; width: 2.125rem; padding: 0; }
   .simulator .with-icon .icon { display: block; }
