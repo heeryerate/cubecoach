@@ -44,9 +44,10 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   the bookmarks have a row of their own. No hint under the puzzle ("Drag a block along an arrow…", also Loopover's): the user had it removed.
 - The controls under a puzzle (later the same day, the user's choice of three mock-ups): labelled groups, small capitals above each
   (`group()` in `simulator.ts`): PUZZLE (Scramble, Solve, Reset, Copy link; Challenge at the right end of that row), STEPS (undo, redo,
-  the count), BOOKMARKS (Bookmark, 1 2 3). Full screen has no Solve (the user: not needed there): one line of undo, redo, Reset, Scramble,
+  the count), BOOKMARKS (Bookmark, 1 2 3). Full screen: one line of undo, redo, Reset, Scramble, Solve (back
+  since a later todo item; first the user had it taken out),
   Bookmark and 1 2 3, each bookmark with its ×, so it can be removed there too. On an upright phone Scramble is a shuffle icon there
-  (`word-icon`); everywhere else it keeps its word.
+  and Solve a check mark, play or pause icon (`word-icon`); everywhere else they keep their words.
 - A solved challenge goes on by itself (the user's wish, 2026-12-21), on the page and in full screen: the message is highlighted (`.message.win`,
   in full screen's bottom line), and after 1.5 s (`NEXT_AFTER`) a new scramble comes: the same N until N is done (3 solves), then the next N
   of `CHALLENGE_TURNS` (at 50, 50 again). Any action before then (Reset, a turn, a step, Rescramble) stops it. Not after Solve.
@@ -57,7 +58,12 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   - Shorter messages in the line under the puzzle (and full screen's bottom line): "Scrambling…", "Solving…", "Solved! 5 turns: 2/3. Next one…",
     "5 turns done! Next: 6.", "Link copied." and so on (`text.ts`; the timer page keeps its own wording).
   - One Solve button, no Play button: Solve finds the solution and plays it at once; while it plays it reads Pause, with steps left to play Play
-    (also at the end of a solved list, from the start), at the end of an unsolved one Solve; nothing to do, greyed out. Still not in full screen.
+    (also at the end of a solved list, from the start), at the end of an unsolved one Solve; nothing to do, greyed out. In full screen too (a later item).
+- The back view (a later todo item, the user's choices): Off, Thumbnail or Side by side, by a small switch at the bottom left of the picture
+  (`src/ui/backview.ts`), also in full screen and on the timer's scrambled puzzle. **Thumbnail is the default**: the front fills the view, the back
+  is a small square in the top left corner (28% of the shorter side), named Back under it. Kept on the device (`settings().backView`) for every puzzle.
+  The library keeps both views (changing its `backView` on a running player is a trap): only their layout changes. Where they overlap, the
+  thumbnail, on top, takes the pointer (`solidHold`, `freeView`). The e2e test sets Side by side for its older checks.
 - No double-tap zoom on iPhone (the user's wish, 2026-12-21): `touch-action: manipulation` on `html`. Pinch zoom stays; do not set
   `user-scalable=no` or `maximum-scale` in the viewport.
 - The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.

@@ -75,10 +75,14 @@ export async function freeView(player: TwistyPlayer, view: HTMLElement, views: V
   for (const { canvas } of views) canvas.style.touchAction = 'none';
 
   let now: { id: number; i: number; x: number; y: number; t: number; vx: number; vy: number } | undefined, glide = 0;
-  const which = (e: PointerEvent) => views.findIndex(({ canvas }) => {
-    const r = canvas.getBoundingClientRect();
-    return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
-  });
+  /** The view under the pointer; where they overlap, the later one, on top. */
+  const which = (e: PointerEvent) => {
+    for (let i = views.length - 1; i >= 0; i--) {
+      const r = views[i]!.canvas.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) return i;
+    }
+    return -1;
+  };
   view.addEventListener('pointerdown', (e) => {
     if (now || e.button !== 0 || e.defaultPrevented || (e.target instanceof Element && e.target.closest('button'))) return;
     const i = which(e);

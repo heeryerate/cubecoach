@@ -72,4 +72,11 @@ describe('challenge progress', () => {
     store.saveSettings({ showScrambled: false });
     expect(store.settings()).toEqual({ inspection: false, breakShape: true, showScrambled: false });
   });
+  it('keeps how the back view is shown; ignores anything else saved there', () => {
+    expect(store.settings().backView).toBeUndefined();
+    store.saveSettings({ backView: 'side' });
+    expect(store.settings().backView).toBe('side');
+    store.saveSettings({ backView: 'large' as any });
+    expect(store.settings().backView).toBeUndefined();
+  });
 });

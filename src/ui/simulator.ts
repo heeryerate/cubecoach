@@ -18,9 +18,10 @@ import { CHALLENGE_TURNS, DONE_AFTER, type Progress, type Store } from '../store
 import { challengeScramble, fits, scrambler } from '../timer/scramble';
 import { loadSearch } from '../timer/search';
 import { boxDrawing, drawOwn, gearDrawing, mirrorDrawing, rediDrawing, slabDrawing, square1Drawing, voidDrawing, type Drawing } from './box-view';
-import { gridHold, holderOf, solidHold, turnByDragging, viewsOf } from './dragging';
+import { backViews } from './backview';
+import { gridHold, solidHold, turnByDragging, viewsOf } from './dragging';
 import { h } from './dom';
-import { fullScreenButton, stackViews } from './fullscreen';
+import { fullScreenButton } from './fullscreen';
 import { freeView } from './orbit';
 
 /** A solved challenge stays in sight this long, ms, before the next scramble comes. */
@@ -37,6 +38,7 @@ const ICONS = {
   next: 'M11 3l3 3-3 3M14 6H6.5a3.5 3.5 0 0 0 0 7H10',
   reset: 'M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.5 1v3.5H9',
   view: 'M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M8 5.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5',
+  solve: 'M2.5 8.5l3.5 3.5 7.5-8',
 } as const;
 /** Gives a button an icon, which full screen and phones show in place of its words. Its name stays for hover and screen readers. */
 function withIcon<B extends HTMLElement>(button: B, icon: keyof typeof ICONS, kind = 'with-icon'): B {
@@ -330,7 +332,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       if (mode === 'play') { playing = true; if (s.pos >= s.moves.length) jump(0); playOn(); }
       if (mode === 'solve') void doSolve();
       draw();
-    } }, t('simSolve')), 'play', 'word-icon');
+    } }, t('simSolve')), 'solve', 'word-icon');
     // A word, except in full screen on a phone.
     const scrambleButton = withIcon(button(t('simScramble'), () => { void (challenge ? doChallenge(challenge.turns) : doScramble()); }, { id: 'scramble-sim' }), 'shuffle', 'word-icon');
     // In a challenge, Reset goes back to the scramble.
@@ -403,7 +405,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       prev.disabled = busy || s.pos === 0;
       next.disabled = busy || s.pos >= s.moves.length;
       const mode = solveMode();
-      label(solveButton, t(({ pause: 'simPause', play: 'simPlay', solve: 'simSolve', none: 'simSolve' } as const)[mode]), mode === 'pause' ? 'pause' : 'play');
+      label(solveButton, t(({ pause: 'simPause', play: 'simPlay', solve: 'simSolve', none: 'simSolve' } as const)[mode]), mode === 'pause' ? 'pause' : mode === 'play' ? 'play' : 'solve');
       solveButton.disabled = busy || mode === 'none';
       scrambleButton.disabled = busy;
       shareButton.disabled = busy || s.scramble.length === 0;
@@ -497,8 +499,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         const reset = withIcon(h('button', { type: 'button', class: 'reset-view', hidden: true, onclick: () => free.reset() }, t('simResetView')), 'view');
         view.append(reset);
         free.onChange(() => { reset.hidden = free.atHome(); });
-        const holder = holderOf(views);
-        if (holder) stackViews(root, view, holder, signal);
+        backViews(root, view, views, store, signal);
         turnByDragging(view, solidHold(player, views, solid), actions, signal, views.map((v) => v.canvas));
       } catch (e) { // the library may change: the puzzle can still be turned
         if (!signal.aborted) addButtons();

@@ -40,7 +40,7 @@ export function timerPanel(store: Store, { type, signal }: TimerOptions): HTMLEl
     if (shown) { shown.end.abort(); shown = undefined; place.replaceChildren(); return; }
     const end = new AbortController();
     signal.addEventListener('abort', () => end.abort(), { signal: end.signal });
-    shown = { view: scrambledView(type, end.signal), end };
+    shown = { view: scrambledView(type, end.signal, store), end };
     place.replaceChildren(shown.view.el);
     shown.view.show(scramble);
   }

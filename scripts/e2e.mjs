@@ -116,6 +116,8 @@ function driver(b) {
     await size(1200, 850);
     await b.send('Page.navigate', { url: site.url });
     await b.until($('.home'));
+    // Most checks below aim at the two views side by side; the thumbnail, the default, has checks of its own.
+    await b.evaluate(`localStorage.setItem('cubecoach:settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('cubecoach:settings') ?? '{}'), backView: 'side' }))`);
   };
   return { b, text, click, phase, key, touch, size, go, mouse, solves, noSideScroll, shot, look, differ, still, settled, returnsTo, open, press, spot, arrows, grab, pull, make };
 }
@@ -904,7 +906,7 @@ try {
   await still();
   for (let last; last !== (last = await angle());) await wait(100); // the view swings on a little
   const small = await sizeOf('.view'), turnedTo = await angle();
-  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#bookmark', '.full-screen'], WAITING = ['#count', '#moves', '.setup', '#share', '#challenge', '#solve', '.group-name'];
+  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#solve', '#bookmark', '.full-screen'], WAITING = ['#count', '#moves', '.setup', '#share', '#challenge', '.group-name'];
   /** In full screen: the views take nearly all of it, and only small undo, redo, Reset, Scramble, Solve and Exit are in sight. */
   const fullLooks = async (name, side = false) => {
     const [vw, vh] = await sizeOf('.view'), [w, h] = await b.evaluate('[innerWidth, innerHeight]');
@@ -1173,10 +1175,11 @@ try {
     {
       if (width === 390) await shot('phone-buttons');
       await mouse('.full-screen'); await b.until($('.simulator.full'));
-      // One line: undo, redo, Reset, Scramble as an icon, Bookmark, 1 2 3 with their ×; no Solve.
+      // One line: undo, redo, Reset, Scramble and Solve as icons, Bookmark, 1 2 3 with their ×.
       const row = await b.evaluate(`(() => { const items = [...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent && !e.closest('.view') && !e.classList.contains('full-screen')); const mids = items.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return [Math.max(...mids) - Math.min(...mids) < 6, items.length]; })()`);
-      assert.deepEqual(row, [true, 11], `${width}: full screen in one line`);
-      assert.deepEqual(await b.evaluate(`[${$('#solve')}.offsetParent, ${$('#scramble-sim .icon')}.getBoundingClientRect().width > 0, ${$('#scramble-sim .label')}.offsetParent, ${$('#scramble-sim')}.getAttribute('aria-label')]`), [null, true, null, 'Rescramble'], 'no Solve; Scramble as a named icon');
+      assert.deepEqual(row, [true, 12], `${width}: full screen in one line`);
+      assert.deepEqual(await b.evaluate(`['#scramble-sim', '#solve'].map((s) => [${$('#scramble-sim')} && document.querySelector(s + ' .icon').getBoundingClientRect().width > 0, document.querySelector(s + ' .label').offsetParent, document.querySelector(s).getAttribute('aria-label')])`),
+        [[true, null, 'Rescramble'], [true, null, 'Play']], 'Scramble and Solve as named icons');
       assert.ok(await b.evaluate(`[...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })`), 'every button of full screen on the screen');
       assert.equal(await b.evaluate(`[...document.querySelectorAll('[data-bookmark]')].filter((e) => e.offsetParent).length`), 3);
       if (width === 390) await shot('phone-full-bookmarks');
@@ -1190,6 +1193,65 @@ try {
   await size(1200, 850);
   await b.send('Emulation.setEmulatedMedia', { features: [] });
   done('a phone: the column of groups, names in their place, and the menu on a cube page; two rows of buttons, and full screen with bookmarks');
+
+  // The view from behind: small in the top left corner at first, the front as large as the view; off; beside the front; kept on the device.
+  {
+    const setBack = (v) => b.evaluate(`{ const s = JSON.parse(localStorage.getItem('cubecoach:settings') ?? '{}'); if (${JSON.stringify(v)} === null) delete s.backView; else s.backView = ${JSON.stringify(v)}; localStorage.setItem('cubecoach:settings', JSON.stringify(s)); }`);
+    const boxes = () => b.evaluate(`${player}.experimentalCurrentVantages().then((vs) => { const o = ${$('.simulator .view')}.getBoundingClientRect(); return [o, ...[...vs].map((v) => v.getBoundingClientRect())].map((r) => [r.left - o.left, r.top - o.top, r.width, r.height].map(Math.round)); })`);
+    const pressed = (where = '.simulator') => b.evaluate(`${$(where + ' .back-switch [aria-pressed=true]')}?.dataset.back`);
+    const ready = `${$('.view.turnable')} && ${$('.simulator .back-switch')}`;
+    await setBack(null);
+    await go('collection/333', ready);
+    assert.equal(await pressed(), 'thumb', 'a thumbnail at first');
+    let [[, , vw, vh], front, back] = await boxes();
+    assert.ok(front[2] >= vw - 4 && front[3] >= vh - 4, `the front fills the view: ${front} in ${vw}x${vh}`);
+    assert.ok(back[0] < 20 && back[1] < 20 && back[2] < vw * .35 && Math.abs(back[2] - back[3]) <= 1, `the back is small, top left: ${back}`);
+    assert.equal(await b.evaluate(`[...document.querySelectorAll('.side-name')].every((n) => n.getBoundingClientRect().width > 0)`), true, 'both named');
+    await settled(undefined, 8); await shot('back-thumb');
+    // The thumbnail can be turned by dragging too.
+    let held;
+    for (const fy of [.4, .5, .6, .3, .7]) for (const fx of [.4, .5, .6, .3, .7]) {
+      if (held) break;
+      const at = await spot((back[0] + back[2] * fx) / vw, (back[1] + back[3] * fy) / vh);
+      await press('mousePressed', at);
+      const list = await arrows();
+      if (list.length) held = { at, list }; else await press('mouseReleased', at);
+    }
+    assert.ok(held, 'a block in the thumbnail to take hold of');
+    await pull(held.at, held.list[0]); await press('mouseReleased', held.at); await still();
+    assert.equal(await text('#count'), 'Step 1 of 1', 'a turn made in the thumbnail');
+    await mouse('.full-screen'); await b.until($('.simulator.full'));
+    assert.deepEqual(await b.evaluate(`[${$('#solve .label')}.offsetParent !== null, ${$('#solve .icon')}.getBoundingClientRect().width, ${$('#solve')}.getAttribute('aria-label')]`), [true, 0, 'Solve'], 'Solve in full screen, as a word');
+    [[, , vw, vh], front, back] = await boxes();
+    assert.ok(front[2] >= vw - 4 && back[2] < vw * .35, 'a thumbnail in full screen too');
+    await settled(undefined, 8); await shot('back-thumb-full');
+    await click('[data-back="off"]');
+    [[, , vw], front, back] = await boxes();
+    assert.ok(front[2] >= vw - 4 && back[2] === 0, `off: only the front, ${front} ${back}`);
+    assert.equal(await b.evaluate(`${$('.side-name.back')}.getBoundingClientRect().width`), 0, 'no Back name');
+    await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
+    await click('[data-back="side"]');
+    [[, , vw], front, back] = await boxes();
+    assert.ok(Math.abs(front[2] - vw / 2) < 4 && Math.abs(back[2] - vw / 2) < 4 && back[0] >= vw / 2 - 4, `side by side: ${front} ${back}`);
+    await click('[data-back="thumb"]');
+    await b.send('Page.reload');
+    await b.until(ready, 60000);
+    assert.equal(await pressed(), 'thumb', 'kept');
+    assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem('cubecoach:settings')).backView`), 'thumb');
+    await size(390, 844, true); await settled(undefined, 8); await shot('back-thumb-phone');
+    await mouse('.full-screen'); await b.until($('.simulator.full')); await settled(undefined, 8); await shot('back-thumb-phone-full');
+    await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
+    await size(1200, 850);
+    // The timer's scrambled puzzle follows the same choice, and has the switch too.
+    const shownBefore = await b.evaluate(`JSON.parse(localStorage.getItem('cubecoach:settings')).showScrambled`);
+    await b.evaluate(`localStorage.setItem('cubecoach:settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('cubecoach:settings')), showScrambled: true, backView: 'off' }))`);
+    await go('timer/333', `${$('.scrambled-view .back-switch')}`);
+    assert.equal(await pressed('.scrambled-view'), 'off');
+    await click('.scrambled-view [data-back="thumb"]');
+    assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem('cubecoach:settings')).backView`), 'thumb');
+    await b.evaluate(`localStorage.setItem('cubecoach:settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('cubecoach:settings')), showScrambled: ${JSON.stringify(shownBefore ?? false)}, backView: 'side' }))`);
+  }
+  done('the back view: a thumbnail at first, off, side by side, kept; also on the timer; Solve in full screen');
 
   assert.deepEqual(b.problems, []);
   done('no console errors');

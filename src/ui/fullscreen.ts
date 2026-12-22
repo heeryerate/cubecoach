@@ -55,14 +55,3 @@ export function fullScreenButton(root: HTMLElement, signal: AbortSignal): HTMLEl
   label();
   return button;
 }
-
-/** While it is full and taller than wide, the views stand one above the other. `holder` is the library's element around them. */
-export function stackViews(root: HTMLElement, view: HTMLElement, holder: HTMLElement, signal: AbortSignal): void {
-  const watch = new ResizeObserver(() => {
-    const stacked = root.classList.contains(FULL) && view.clientHeight > view.clientWidth;
-    view.classList.toggle('stacked', stacked);
-    holder.style.gridTemplate = stacked ? 'repeat(2, minmax(0, 1fr)) / minmax(0, 1fr)' : '';
-  });
-  watch.observe(view);
-  signal.addEventListener('abort', () => watch.disconnect());
-}

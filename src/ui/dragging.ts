@@ -28,13 +28,14 @@ export function holderOf(views: View[]): HTMLElement | undefined {
   return (root instanceof ShadowRoot && root.host.parentElement) || undefined;
 }
 
-/** Finds the block at a point in either of the two views. */
+/** Finds the block at a point in either of the two views. Where they overlap (the back as a thumbnail on the front) the later one, on top, counts. */
 export function solidHold(player: TwistyPlayer, views: View[], solidNow: () => Solid): Hold {
   return ([x, y]) => {
     const base = player.getBoundingClientRect();
-    for (const { camera, canvas } of views) {
+    for (const { camera, canvas } of [...views].reverse()) {
       const r = canvas.getBoundingClientRect(), left = r.left - base.left, top = r.top - base.top;
       if (x < left || y < top || x >= left + r.width || y >= top + r.height) continue;
+      // (a view of no size, hidden, is never under the pointer)
       camera.updateMatrixWorld();
       const look = camera.matrixWorldInverse.elements, lens = camera.projectionMatrix.elements;
       const project: Project = (p) => {

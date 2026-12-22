@@ -99,6 +99,7 @@ export class Store {
       breakShape: saved.breakShape !== false,
       ...(typeof saved.timerPuzzle === 'string' ? { timerPuzzle: saved.timerPuzzle } : {}),
       ...(typeof saved.showScrambled === 'boolean' ? { showScrambled: saved.showScrambled } : {}),
+      ...(BACK_VIEWS.includes(saved.backView) ? { backView: saved.backView } : {}),
     };
   }
   saveSettings(change: Partial<Settings>): void {
@@ -106,5 +107,12 @@ export class Store {
   }
 }
 
-/** `breakShape`: turns may bring a rectangular cube out of its shape. `timerPuzzle`: the puzzle last chosen on the timer page. */
-export interface Settings { inspection: boolean; breakShape: boolean; timerPuzzle?: string; showScrambled?: boolean }
+/** How the view from behind is shown: not at all, small in the top left corner (the default), or as large as the front, beside it. */
+export const BACK_VIEWS = ['off', 'thumb', 'side'] as const;
+export type BackView = typeof BACK_VIEWS[number];
+
+/**
+ * `breakShape`: turns may bring a rectangular cube out of its shape. `timerPuzzle`: the puzzle last chosen on the timer page.
+ * `backView`: unset means `thumb`.
+ */
+export interface Settings { inspection: boolean; breakShape: boolean; timerPuzzle?: string; showScrambled?: boolean; backView?: BackView }
