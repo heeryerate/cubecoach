@@ -152,8 +152,14 @@ try {
     await b.until(`${tab} === '${name}' && ${tabsInSight} && ${groupAtTop(g)}`, 5000);
   }
   // All groups fit, at every width of a computer's window.
-  for (const width of [1440, 1280, 1185, 1120, 980, 900, 800, 700, 641]) {
+  for (const width of [1440, 1313, 1300, 1281, 1280, 1185, 1120, 980, 900, 800, 700, 641]) {
     await size(width, 800);
+    if (width > 1280) { // beside the title, with room to spare, so that a wider font does not wrap them
+      const spare = await b.evaluate(`(() => { const top = document.querySelector('.top'), as = [...document.querySelectorAll('.groups a')], cs = getComputedStyle(top);
+        const inner = top.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), gap = parseFloat(cs.columnGap);
+        return inner - document.querySelector('header .title').getBoundingClientRect().width - gap - as.reduce((s, a) => s + a.getBoundingClientRect().width, 0) - 2 * (as.length - 1); })()`);
+      assert.ok(spare >= 40, `groups beside the title at ${width}: only ${Math.round(spare)}px to spare`);
+    }
     assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.groups a')].filter((a) => { const r = a.getBoundingClientRect(); return r.left < 0 || r.right > document.documentElement.clientWidth || a.scrollWidth > a.clientWidth; }).map((a) => a.textContent)`), [], `groups at ${width}`);
     await noSideScroll(`main page at ${width}`);
     const rows = await b.evaluate(`new Set([...document.querySelectorAll('.groups a')].map((a) => a.offsetTop)).size`);

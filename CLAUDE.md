@@ -66,7 +66,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   thumbnail, on top, takes the pointer (`solidHold`, `freeView`). The e2e test sets Side by side for its older checks.
 - No double-tap zoom on iPhone (the user's wish, 2026-12-21): `touch-action: manipulation` on `html`. Pinch zoom stays; do not set
   `user-scalable=no` or `maximum-scale` in the viewport.
-- The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that.
+- The group tabs sit beside the title from 80rem (was 74rem): with the Timer link they no longer fit in one row below that. Tighter spacing there (later the same day, the user saw "Others" wrap at 1313px): the e2e test asks for 40px to spare.
 
 ## Decisions made by the user (2026-12-18)
 - The name is CubeCoach. It covers all twisty puzzles, not only cubes.
