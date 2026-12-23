@@ -89,6 +89,9 @@ export const PUZZLES: readonly PuzzleType[] = [
     turns: { main: ['F', 'R', 'B', 'L', 'U', 'UR', 'UL', 'D'], whole: ['x', 'y'] }, longitude: 30 },
   { id: 'void-cube', group: 'other', name: 'Void Cube', event: '333', model: 'void_cube', // a 3x3x3 without centres: see sim/void.ts
     turns: { main: FACES, inner: ['M', 'E', 'S'] }, solver: 'own', longitude: 30 },
+  { id: 'arrow-cube', group: 'other', name: 'Arrow Cube', event: '333', model: 'arrow_cube_3', // an arrow on every sticker: see sim/arrows.ts
+    turns: { main: FACES, inner: ['M', 'E', 'S'] }, solver: 'own', longitude: 30 },
+  { id: 'arrow-4x4', group: 'other', name: '4x4 Arrow Cube', event: '444', model: 'arrow_cube_4', turns: { main: FACES, inner: layers('2_') }, longitude: 30 },
   { id: 'cubic-3x3x9', group: 'other', name: '3x3x9 Cube', model: 'cubic-3x3x9', // nine thin layers, as high as wide: see sim/slabs.ts
     turns: { main: FACES, inner: ['M', 'E', 'S', 'u', '2u', '3u', '4u', '5d', '4d', '3d', '2d', 'd'] }, longitude: 30 },
   shape('master-skewb', 'other', "Master Skewb", 'c v 0.275'),

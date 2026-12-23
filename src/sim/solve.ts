@@ -25,11 +25,12 @@ function holds(kpuzzle: KPuzzle): string[][] {
   return found.map((f) => f.path);
 }
 
-/** Same look. The twist of a one-colour centre cannot be seen, so it does not count. */
+/** Same look. The twist of a one-colour centre cannot be seen, so it does not count, except on the Arrow Cubes (sim/arrows.ts). */
 function looksLike(a: KPattern, b: KPattern): boolean {
+  const twistSeen = a.kpuzzle.definition.name.startsWith('arrow_cube');
   return a.kpuzzle.definition.orbits.every(({ orbitName }) => {
     const x = a.patternData[orbitName]!, y = b.patternData[orbitName]!;
-    return x.pieces.every((p, i) => p === y.pieces[i] && (orbitName.startsWith('CENTERS') || x.orientation[i] === y.orientation[i]));
+    return x.pieces.every((p, i) => p === y.pieces[i] && ((!twistSeen && orbitName.startsWith('CENTERS')) || x.orientation[i] === y.orientation[i]));
   });
 }
 

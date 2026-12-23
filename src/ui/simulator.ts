@@ -7,6 +7,7 @@ import { boxModel, boxSolid, canTurn } from '../sim/box';
 import { geometryFor, kpuzzleFor } from '../sim/kpuzzle';
 import { gearSolid } from '../sim/gear';
 import { mirrorSolid } from '../sim/mirror';
+import { arrowSolid, solveArrows } from '../sim/arrows';
 import { rediSolid } from '../sim/redi';
 import { applied, backTo, fresh, goTo, invert, mark, steps, turn, withSolution, type Session } from '../sim/session';
 import { decodeSteps, dropReverses, encodeSteps, pathBetween, stepList } from '../sim/code';
@@ -18,7 +19,7 @@ import { halfTurns, turnsOf } from '../sim/turns';
 import { CHALLENGE_TURNS, DONE_AFTER, type Progress, type Store } from '../store';
 import { challengeScramble, fits, scrambler } from '../timer/scramble';
 import { loadSearch } from '../timer/search';
-import { boxDrawing, drawOwn, gearDrawing, mirrorDrawing, rediDrawing, slabDrawing, square1Drawing, voidDrawing, type Drawing } from './box-view';
+import { arrowDrawing, boxDrawing, drawOwn, gearDrawing, mirrorDrawing, rediDrawing, slabDrawing, square1Drawing, voidDrawing, type Drawing } from './box-view';
 import { backViews } from './backview';
 import { gridHold, solidHold, turnByDragging, viewsOf } from './dragging';
 import { h } from './dom';
@@ -76,6 +77,7 @@ const OWN: Record<string, { drawing: Drawing; solid(pattern: KPattern): Solid }>
   'void-cube': { drawing: voidDrawing, solid: voidSolid }, 'gear-cube': { drawing: gearDrawing, solid: gearSolid },
   'mirror-cube': { drawing: mirrorDrawing(.018), solid: mirrorSolid }, 'mirror-4x4': { drawing: mirrorDrawing(.014), solid: mirrorSolid },
   'cubic-3x3x9': { drawing: slabDrawing, solid: slabSolid },
+  'arrow-cube': { drawing: arrowDrawing(.018), solid: arrowSolid }, 'arrow-4x4': { drawing: arrowDrawing(.014), solid: arrowSolid },
 };
 
 async function solverFor(puzzle: PuzzleType, session: Session): Promise<Solver | undefined> {
@@ -87,7 +89,8 @@ async function solverFor(puzzle: PuzzleType, session: Session): Promise<Solver |
   const s = await loadSearch();
   const find = { 333: s.experimentalSolve3x3x3IgnoringCenters, 'mirror-cube': s.experimentalSolve3x3x3IgnoringCenters, 222: s.experimentalSolve2x2x2, pyraminx: s.solvePyraminx,
     skewb: s.solveSkewb, megaminx: s.solveMegaminx,
-    'void-cube': (p: KPattern) => solveVoid(p, s.experimentalSolve3x3x3IgnoringCenters) }[puzzle.id];
+    'void-cube': (p: KPattern) => solveVoid(p, s.experimentalSolve3x3x3IgnoringCenters),
+    'arrow-cube': (p: KPattern) => solveArrows(p, s.experimentalSolve3x3x3IgnoringCenters) }[puzzle.id];
   return find && { find, centresHome: true };
 }
 

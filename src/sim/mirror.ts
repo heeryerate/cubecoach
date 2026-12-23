@@ -30,17 +30,17 @@ export const motionOf = (turn: string): Motion | undefined => {
   return face ? about(face, Math.PI / 2) : undefined;
 };
 /** The turns that can be dragged. */
-const dragged = (n: number) => [...FACES, ...(n === 3 ? Object.keys(MIDDLE) : FACES.map((f) => `2${f}`))];
+export const dragged = (n: number) => [...FACES, ...(n === 3 ? Object.keys(MIDDLE) : FACES.map((f) => `2${f}`))];
 
 /** A sticker of the plain cube: the library's name for it. */
-interface Sticker { orbit: string; ord: number; ori: number }
+export interface Sticker { orbit: string; ord: number; ori: number }
 /** A place for a block: its layer along each axis, the stickers it has there, and the turns that move it. */
-interface Place { cell: Vec; stickers: Map<string, Sticker>; turns: string[] }
-interface Form { n: number; places: Place[]; /** The side of the solved cube a sticker is on. */ faces: Map<string, string> }
+export interface Place { cell: Vec; stickers: Map<string, Sticker>; turns: string[] }
+export interface Form { n: number; places: Place[]; /** The side of the solved cube a sticker is on. */ faces: Map<string, string> }
 const forms = new WeakMap<KPuzzle, Form>();
-const nameOf = ({ orbit, ord, ori }: Sticker) => `${orbit} ${ord} ${ori}`;
+export const nameOf = ({ orbit, ord, ori }: Sticker) => `${orbit} ${ord} ${ori}`;
 
-function formOf(n: number, stickers: readonly (Sticker & { coords: number[]; isDup?: boolean })[]): Form {
+export function formOf(n: number, stickers: readonly (Sticker & { coords: number[]; isDup?: boolean })[]): Form {
   const half = Math.max(...stickers.flatMap((s) => s.coords)), places = new Map<string, Place>(), faces = new Map<string, string>();
   const names = [...dragged(n), ...FACES.map((f) => `${f}w`), ...Object.keys(WHOLE)];
   for (const { coords, orbit, ord, ori, isDup } of stickers) {

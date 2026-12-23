@@ -103,11 +103,11 @@ describe('solving', () => {
   });
 });
 
-describe('all 76 puzzles', () => {
+describe('all 78 puzzles', () => {
   it('have ids of their own, and the first ones keep theirs, which saved times use', () => {
     const ids = PUZZLES.map((p) => p.id);
-    expect(ids).toHaveLength(76);
-    expect(new Set(ids).size).toBe(76);
+    expect(ids).toHaveLength(78);
+    expect(new Set(ids).size).toBe(78);
     expect(ids).toEqual(expect.arrayContaining(['333', '222', '444', '555', '666', '777', 'pyraminx', 'megaminx', 'skewb', 'square1']));
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
   });

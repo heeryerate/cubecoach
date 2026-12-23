@@ -59,6 +59,8 @@ async function work() {
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 800, deviceScaleFactor: 1, mobile: false });
     await b.send('Page.navigate', { url: site.url });
     const all = await b.until(`(() => { const a = [...document.querySelectorAll('.types a')].map((x) => x.dataset.id); return a.length && a; })()`);
+    // The views side by side, the front one on the left: the thumbnail, the default, would cover part of the front.
+    await b.evaluate(`localStorage.setItem('cubecoach:settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('cubecoach:settings') ?? '{}'), backView: 'side' }))`);
     if (!todo) { todo = ids ?? all; total = todo.length; todo = [...todo]; }
     await b.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
     for (let id; (id = todo.shift());) await draw(b, id);

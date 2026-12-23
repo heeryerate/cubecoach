@@ -10,6 +10,7 @@ import { motionOf as rediMotion, rediSides } from '../sim/redi';
 import { motionOf as slabMotion, slabSides } from '../sim/slabs';
 import { motionOf, square1Sides } from '../sim/square1';
 import { motionOf as voidMotion, voidSides } from '../sim/void';
+import { arrowSides, motionOf as arrowMotion } from '../sim/arrows';
 
 /** What the player says on every frame: the position before the turns under way, and how far those are. */
 interface Position { pattern: KPattern; movesInProgress: { move: Move; direction: number; fraction: number }[] }
@@ -20,7 +21,8 @@ const EDGE = .027, LIFT = .0015; // Square-1, Redi Cube and Void Cube: how far s
 
 /** One side to draw: its outline in black, and on it a sticker or bare plastic. Both anticlockwise seen from outside. */
 interface Side { outline: readonly Vec[]; sticker: readonly Vec[]; color: string; /** A point that sees all of the outline, where its first does not. */ middle?: Vec;
-  /** Its sticker shines: this is the way it faces, on which its colour depends. */ shine?: Vec }
+  /** Its sticker shines: this is the way it faces, on which its colour depends. */ shine?: Vec;
+  /** Drawn in black on the sticker, each anticlockwise seen from outside and convex. */ marks?: readonly Vec[][] }
 /** A puzzle that the library cannot draw. Turns go by the library's name, without the amount; '' is none. */
 export interface Drawing {
   /** The sides in sight, in groups that move alike during a turn. Of a group's motions the last is made first. Those that stay have none. */
@@ -87,6 +89,22 @@ export const mirrorDrawing = (edge: number): Drawing => ({
     return twoParts(of(false), of(true), mirrorMotion(turn));
   },
 });
+/** The arrow on a sticker: a shaft and a head, `size` times half the block's width long either way from its middle. */
+function arrowMarks(outline: readonly Vec[], normal: Vec, way: Vec, size: number): Vec[][] {
+  const middle = [0, 1, 2].map((i) => outline.reduce((n, p) => n + p[i]!, 0) / outline.length);
+  const half = Math.hypot(...[0, 1, 2].map((i) => outline[0]![i]! - outline[1]![i]!)) / 2 * size;
+  const across: Vec = [normal[1] * way[2] - normal[2] * way[1], normal[2] * way[0] - normal[0] * way[2], normal[0] * way[1] - normal[1] * way[0]]; // a quarter anticlockwise from `way`
+  const at = (along: number, side: number): Vec => [0, 1, 2].map((i) => middle[i]! + half * (along * way[i]! + side * across[i]!) + normal[i]! * 2 * LIFT) as unknown as Vec;
+  return [[at(-.95, -.22), at(.1, -.22), at(.1, .22), at(-.95, .22)], [at(.1, -.6), at(.95, 0), at(.1, .6)]];
+}
+/** `edge` is how far the sticker stays from the edges of a block. */
+export const arrowDrawing = (edge: number): Drawing => ({
+  parts(pattern, turn) {
+    const all = arrowSides(pattern), of = (moving: boolean) => all.filter((s) => s.turns.includes(turn) === moving).map(({ outline, normal, shows, arrow }): Side =>
+      ({ outline, sticker: inset(outline, normal, edge), color: colorOf(shows), marks: arrow && arrowMarks(outline, normal, arrow, .6) }));
+    return twoParts(of(false), of(true), arrowMotion(turn));
+  },
+});
 /** Silver, lit from above and a little from the front left. No two of the six ways look alike. */
 const silver = ({ x, y, z }: { x: number; y: number; z: number }) => [.97, .98, 1].map((tint) => tint * (.76 + .2 * y + .07 * z - .1 * x));
 const FINE = .011; // the teeth of the Gear Cube are narrow
@@ -120,11 +138,12 @@ export async function drawOwn(player: TwistyPlayer, drawing: Drawing, signal: Ab
       const around = middle ? [middle, ...at, at[0]!] : at;
       for (let i = 2; i < around.length; i++) for (const p of [around[0]!, around[i - 1]!, around[i]!]) { points.push(...p); colors.push(...rgb); }
     };
-    for (const { outline, sticker, color, middle, shine } of sides) {
+    for (const { outline, sticker, color, middle, shine, marks } of sides) {
       paint(outline, '#000000', middle);
       const from = points.length / 3;
       paint(sticker, color, middle && middle.map((n) => n * (1 + LIFT / Math.hypot(...middle))) as unknown as Vec);
       if (shine) shines.push({ from, to: points.length / 3, way: shine });
+      for (const mark of marks ?? []) paint(mark, '#151515');
     }
     shining.set(mesh, shines);
     mesh.geometry.dispose();

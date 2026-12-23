@@ -2,7 +2,7 @@
 
 CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on hobbyplate.com at `/cubecoach/`.
 
-**Status (2026-12-21): 76 puzzles, each with a simulator, challenge mode and bookmarks; one timer page for all of them; scrambles shared by link. All of it is live at hobbyplate.com/cubecoach/.**
+**Status (2026-12-23): 78 puzzles, each with a simulator, challenge mode and bookmarks; one timer page for all of them; scrambles shared by link. All of it is live at hobbyplate.com/cubecoach/.**
 
 ## First version
 1. **Timer**: time solves and keep a history, per puzzle type. Since 2026-12-21 on a page of its own (`#/timer/<id>`), not on each cube's page.
@@ -14,7 +14,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   the puzzle (the last one is remembered, `settings().timerPuzzle`); times stay per puzzle, all earlier times kept, and the main page still shows
   the best time per puzzle. A box that can change shape is offered twice in the picker, the second time "keeping its shape" (`3x4x5-box`).
   Cube pages have no timer, so space does nothing there.
-- Challenge mode, on every simulator (all 76): a scramble of exactly N random turns, N one of 2-10, 12-20 by twos, 25-50 by fives (the user's list, `CHALLENGE_TURNS`; was 2-30), each a turn the simulator can make
+- Challenge mode, on every simulator (all 78): a scramble of exactly N random turns, N one of 2-10, 12-20 by twos, 25-50 by fives (the user's list, `CHALLENGE_TURNS`; was 2-30), each a turn the simulator can make
   (`challengeScramble`). Solving one by one's own turns counts once per scramble; after Solve it does not count. **3** solves of N mark N as done
   (the user's choice: "at least 3"). Progress is kept on the device, `cubecoach:challenge`. In a challenge Reset goes back to the scramble and
   Scramble becomes Rescramble (same N); Previous and Next are undo and redo.
@@ -100,6 +100,13 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   change theirs stay with the rectangular ones.
 - Mirror Cubes, 3x3 (asked for with photos) and 4x4 (`mirror-4x4`; same outer layers, an assumption): plain cubes inside, all silver, its pieces of unlike sizes. The thicknesses (`THICK` in `src/sim/mirror.ts`) are read from the photo:
   no measurements were found. The grey of a side depends on the way it faces, also in mid-turn, or the shape could not be seen.
+- Arrow Cubes (the user's wish with a photo, 2026-12-23), in Square cubes: **Arrow Cube** and **4x4 Arrow Cube** (`arrow-cube`, `arrow-4x4`; the user's names),
+  a plain cube with an arrow on every sticker, so the twist of every centre can be seen and counts (`looksLike` in `solve.ts` keeps it for these only).
+  On the solved cube the arrows point up on the four sides, to the back on top, to the front on the bottom, as on the photo (the user's choice).
+  The library's pieces and turns, with the centres given four twists each, worked out from its stickers (`src/sim/arrows.ts`); real scrambles.
+  Solve (the user's choice): on the 3x3 the library's solver for the pieces, then steps that undo the centres' twist: four stored algorithms
+  (`FIXES`, found by a search over commutators here), held each of the 24 ways; every one of the 2048 twists is undone in 40 steps or fewer
+  (about 27). The 4x4 retraces.
 - Gear Cube, asked for by the user, with its real mechanism: a side makes half turns only, the opposite side stays, the middle layer follows by a quarter, and its four edges
   roll as gears and end 60 degrees further (jaapsch.net/puzzles/gearcube.htm; the 60 from a search result, checked by its 41472 positions). 20 teeth around a side to 6 on an edge is an
   assumption: no source was found. Solve looks through all positions, so it finds the shortest way.
@@ -126,12 +133,12 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - Under the pointer a puzzle's picture is a scrambled one, also in the strip below a cube (`src/ui/pictures.ts`), the user's wish. Loaded when the pointer comes to its list; not on devices without hover.
 - The group tabs are small plain text, all in sight: beside the title from 80rem, below it on narrower windows, in two rows up to 61rem. The user found boxes that ran off the edge too crowded.
 - Turns are shown at 4x the library's speed, without a choice, by the user's wish: do not add the speed box back unasked.
-- 76 puzzles in 9 groups. Real scrambles where cubing.js makes them, otherwise random turns, labelled so. It can draw 18
+- 78 puzzles in 9 groups. Real scrambles where cubing.js makes them, otherwise random turns, labelled so. It can draw 18
   more, which the user had removed: 8x8 and larger cubes, Royal and Emperor Pyraminx and Tetraminx, Teraminx to Yottaminx.
   Do not add them back.
 - No pages for the user's own puzzles and no export or import of times: the user found them not useful. So clearing the browser's
   data erases the times and the challenge progress. Times saved for such pages (`c:<name>`) stay stored, unseen. (Sharing one scramble by link, 2026-12-21, is the only export.)
-- Each cube page ends with small pictures of its group, and Previous and Next through all 76.
+- Each cube page ends with small pictures of its group, and Previous and Next through all 78.
 - Casual timer: +2 and DNF by hand; the 15-second inspection is a setting, off at first.
 - English only (Chinese was built, then removed at the user's request).
 - "Coach" in the title is gold, as in ShotCoach. The title and the group tabs stay in sight on every page.
@@ -150,7 +157,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - Deploy: `vercel --prod --scope mo-hi-puppyhood` from this folder. The hub proxies to `cubecoach-ten.vercel.app`.
   Vercel runs the tests too. `engines` in `package.json` keeps it below Node 25, where jsdom's `localStorage` breaks.
 - `npm run dev`; `npm test`; `npm run build` (type check, tests, then Vite, so a photo with metadata stops the build).
-- `npm run e2e`: build, then drive it in headless Chrome under `/cubecoach/`, four browsers at once for the 76 pages (each also makes a
+- `npm run e2e`: build, then drive it in headless Chrome under `/cubecoach/`, four browsers at once for the 78 pages (each also makes a
   challenge of two turns and copies its link).
   `SHOTS=<folder>` saves screenshots.
 - `npm run pictures`: redraws the puzzle pictures from the simulator, solved and newly scrambled (`src/assets/scrambled/`, shown under the pointer) (`-- <id> <id>` for some). Run `npm run build` afterwards.
@@ -164,7 +171,7 @@ Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
   (steps and position), `solve.ts` (applies each solver answer and checks it before showing it), `solver.worker.ts` (the
   general search, in a worker that is stopped at the time limit), `drag.ts` (which turns move a sticker, and in which direction
   on the screen; worked out from the puzzle's geometry, not per puzzle), `square1.ts` (the form of Square-1 in space, and blocked slices, which cubing.js does not check),
-  `redi.ts` and `void.ts` (the forms of Redi Cube and Void Cube, on what they share, `blocks.ts`), `mirror.ts` (the form of the Mirror Cubes, which changes), `gear.ts` (the whole Gear Cube: pieces, turns, form and search), `slabs.ts` (the 3x3x9 Cube: the same, and its scramble).
+  `redi.ts` and `void.ts` (the forms of Redi Cube and Void Cube, on what they share, `blocks.ts`), `mirror.ts` (the form of the Mirror Cubes, which changes), `arrows.ts` (the Arrow Cubes: centre twists, arrows, form, and the 3x3's centre fix), `gear.ts` (the whole Gear Cube: pieces, turns, form and search), `slabs.ts` (the 3x3x9 Cube: the same, and its scramble).
 - `src/ui/home.ts`: the main page. `src/ui/timer-page.ts`: the timer (`#/timer/<id>`), around `timer.ts`, which can show `scrambled.ts`
   (the locked scrambled puzzle; it makes its player with the simulator's `makePlayer`, so both draw every puzzle alike). `src/ui/cube.ts`: a cube's page
   (`#/collection/<id>?s=…`, and `shareLink`): `simulator.ts` (also challenge mode and Share link),
@@ -188,7 +195,7 @@ Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
 - The library's player can only recolour a fixed shape. For a box it gets nothing to show, and `box-view.ts` replaces `onPositionChange` of the 3D
   object in its scene. That may change with `cubing`.
 - **Scrambles break easily in the build only.** cubing.js's worker must not load the page's entry chunk; see
-  `vite.config.ts`. So load `cubing/*` with `await import()`, never at the top of a file the page starts with. After touching it, Vite or `cubing`, run `npm run e2e`, which checks all 76 puzzles.
+  `vite.config.ts`. So load `cubing/*` with `await import()`, never at the top of a file the page starts with. After touching it, Vite or `cubing`, run `npm run e2e`, which checks all 78 puzzles.
 - cubing.js has fast solvers for 3x3, 2x2, Pyraminx, Skewb and Megaminx (about 160 steps) only. Its general search
   (`solver: 'general'`) passed 20 of 20 random positions on 8 small puzzles. It failed on Redi Cube, and timed out on the
   others, so those retrace. It can run without end: always stop its worker.
@@ -204,7 +211,7 @@ Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
 - On Radio Chop the library miscounts the unseen twist of the centres when the whole puzzle turns. Compare by look
   (`looksLike`), or the search for ways to hold it never ends.
 - `cubing` asks for Node 22, but only runs in the browser here. Its install warning on Node 20 is expected.
-- Do not change `backView` of a player that is running: it sometimes shows no new position afterwards. So `make-pictures.mjs` keeps both views and takes the front half.
+- Do not change `backView` of a player that is running: it sometimes shows no new position afterwards. So `make-pictures.mjs` keeps both views, side by side (it sets that, as the thumbnail is the default), and takes the front half.
 - Shared links name steps by their place in `stepList` (`code.ts`), built from the library's move names. Never reorder it, and a `cubing`
   upgrade that renames moves breaks old links: change the format character then, and keep decoding the old one.
 - All hobbyplate apps share one `localStorage`: keep the `cubecoach:` prefix on every key.

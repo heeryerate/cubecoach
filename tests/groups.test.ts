@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { KPattern } from 'cubing/kpuzzle';
 import { PUZZLES, type PuzzleType } from '../src/puzzles';
 import { solidOf, type Solid, type Vec } from '../src/sim/drag';
+import { arrowSolid } from '../src/sim/arrows';
 import { gearSolid } from '../src/sim/gear';
 import { geometryFor, kpuzzleFor } from '../src/sim/kpuzzle';
 import { mirrorSolid } from '../src/sim/mirror';
@@ -13,7 +14,7 @@ import { halfTurns, turnsOf } from '../src/sim/turns';
 import { voidSolid } from '../src/sim/void';
 
 const OWN: Record<string, (p: KPattern) => Solid> = { 'redi-cube': rediSolid, 'void-cube': voidSolid, 'cubic-3x3x9': slabSolid,
-  square1: square1Solid, 'mirror-cube': mirrorSolid, 'mirror-4x4': mirrorSolid, 'gear-cube': gearSolid };
+  square1: square1Solid, 'mirror-cube': mirrorSolid, 'mirror-4x4': mirrorSolid, 'arrow-cube': arrowSolid, 'arrow-4x4': arrowSolid, 'gear-cube': gearSolid };
 async function solidFor(type: PuzzleType): Promise<Solid> {
   const k = await kpuzzleFor(type), turns = turnsOf(type, k);
   return OWN[type.id]?.(k.defaultPattern()) ?? solidOf(await geometryFor(type), k, turns, halfTurns(turns, k));

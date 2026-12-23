@@ -135,7 +135,7 @@ try {
   await main.open();
   const line = (id) => `${$(`.types a[data-id="${id}"] .line`)}.textContent`;
   const ids = await b.evaluate(`[...document.querySelectorAll('.types a')].map((a) => a.dataset.id)`);
-  assert.equal(new Set(ids).size, 76);
+  assert.equal(new Set(ids).size, 78);
   assert.ok(await b.evaluate(`[...document.querySelectorAll('.types img')].some((i) => !i.complete)`), 'pictures far below should wait');
   await b.evaluate(`document.querySelectorAll('.types img').forEach((i) => { i.loading = 'eager'; })`);
   await b.until(`[...document.querySelectorAll('.types img')].every((i) => i.complete && i.naturalWidth > 0)`);
@@ -200,18 +200,18 @@ try {
   await shot('home-pyramids');
   assert.equal(await b.evaluate(`!!${$('#lang')} || /[\\u4e00-\\u9fff]/.test(document.body.innerText)`), false, 'English only');
   await go('');
-  done('the main page: 76 puzzles with pictures, in groups');
+  done('the main page: 78 puzzles with pictures, in groups');
 
   // A scramble of the right kind for each puzzle: the notation and length must fit that puzzle only.
   const N = (moves) => new RegExp(`^(${moves})(2|')?( (${moves})(2|')?)*$`);
   const kinds = {
-    333: [N('[URFDLB]'), 15, 25], 'void-cube': [N('[URFDLB]'), 15, 25], 'mirror-cube': [N('[URFDLB]'), 15, 25], 222: [N('[URFDLB]'), 8, 14], 444: [N('[URFDLB]|[URF]w'), 35, 60], 'mirror-4x4': [N('[URFDLB]|[URF]w'), 35, 60], 555: [N('[URFDLB]w?'), 60, 60],
+    333: [N('[URFDLB]'), 15, 25], 'void-cube': [N('[URFDLB]'), 15, 25], 'mirror-cube': [N('[URFDLB]'), 15, 25], 'arrow-cube': [N('[URFDLB]'), 15, 25], 222: [N('[URFDLB]'), 8, 14], 444: [N('[URFDLB]|[URF]w'), 35, 60], 'mirror-4x4': [N('[URFDLB]|[URF]w'), 35, 60], 'arrow-4x4': [N('[URFDLB]|[URF]w'), 35, 60], 555: [N('[URFDLB]w?'), 60, 60],
     666: [N('[URFDLB]w?|3[URFDLB]w'), 80, 80], 777: [N('[URFDLB]w?|3[URFDLB]w'), 100, 100],
     pyraminx: [/^[URLB]'?( [URLB]'?)*( [urlb]'?)*$/, 8, 16], megaminx: [/^((R|D)(\+\+|--)\s)+[^]*U'?$/, 77, 77],
     skewb: [/^[URLB]'?( [URLB]'?)*$/, 8, 13], square1: [/^\(-?\d, ?-?\d\)[^]*\//, 10, 60],
     '1x1x3': [N('[UDE]'), 4, 4], 'cubic-3x3x9': [N('[2-5]?[ud]|[URFDLBMES]'), 60, 60],
   };
-  const computer = ['333', 'mirror-cube', 'gear-cube', 'void-cube', '222', 'pyraminx', 'megaminx', 'skewb', 'tetraminx', 'pyramorphix', 'master-pyramorphix', 'mastermorphix',
+  const computer = ['333', 'mirror-cube', 'arrow-cube', 'gear-cube', 'void-cube', '222', 'pyraminx', 'megaminx', 'skewb', 'tetraminx', 'pyramorphix', 'master-pyramorphix', 'mastermorphix',
     'jings-pyraminx', 'dino-cube', 'skewb-diamond', 'baby-fto', '1x1x3', '1x2x2', '1x2x3', '1x3x3', '2x2x3', '1x4x6'];
   const official = [...Object.keys(kinds).filter((id) => id !== '1x1x3' && id !== 'cubic-3x3x9'), 'clock', 'fto', 'baby-fto', 'kilominx', 'master-tetraminx', 'redi-cube'];
   const flat = ['clock', 'loopover'];
@@ -329,7 +329,7 @@ try {
     await b.until($('#solution-kind'), 30000);
     assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), computer.includes(id) ? 'computer' : 'retrace', `${id} (line 330)`);
     await b.evaluate(`(() => { const s = document.querySelector('#solve'); if (s.getAttribute('aria-label') === 'Pause') s.click(); })()`); // Solve plays it: stop
-    if (['333', 'square1', 'redi-cube', 'void-cube', 'mirror-cube', 'mirror-4x4', 'gear-cube', 'cubic-3x3x9', 'megaminx', 'clock', 'starminx-combo', '1x1x3', '2x3x3', '3x4x5', '4x5x7'].includes(id)) { await settled(await b.evaluate(solvedNow) ? undefined : start); await shot('sim-' + id); } // a short solution may have played to the end
+    if (['333', 'square1', 'redi-cube', 'void-cube', 'mirror-cube', 'mirror-4x4', 'arrow-cube', 'arrow-4x4', 'gear-cube', 'cubic-3x3x9', 'megaminx', 'clock', 'starminx-combo', '1x1x3', '2x3x3', '3x4x5', '4x5x7'].includes(id)) { await settled(await b.evaluate(solvedNow) ? undefined : start); await shot('sim-' + id); } // a short solution may have played to the end
     const n = await b.evaluate(`document.querySelectorAll('#moves button').length`);
     if (n > 1) await b.evaluate(`[...document.querySelectorAll('#moves button')].at(-2).click()`); // jump near the end
     await click('#next'); await still();
@@ -348,7 +348,7 @@ try {
     } finally { if (i > 0) await d.b.close(); }
   }));
   assert.deepEqual(failed, []);
-  done('76 cube pages: scramble, turn, step back, a challenge of two turns and its link, solve');
+  done('78 cube pages: scramble, turn, step back, a challenge of two turns and its link, solve');
 
   // The way round without the main page.
   const strip = () => b.evaluate(`[...document.querySelectorAll('.strip a')].map((a) => a.dataset.id)`);
@@ -477,7 +477,7 @@ try {
   await b.until(on(`collection/${ids[ids.indexOf('dino-cube') - 1]}`));
   await click('.strip a[data-id="skewb"]');
   await b.until(`(${on('collection/skewb')}) && scrollY === 0`);
-  done('the strip of nearby puzzles, and Next through all 76');
+  done('the strip of nearby puzzles, and Next through all 78');
 
   // A search that never ends must hold up neither the scrambles nor the answer.
   await go('collection/dino-cube', player);
@@ -510,7 +510,7 @@ try {
   await b.until(`(${on('timer')}) && ${scrambleReady} && ${$('#timer-puzzle')}.value === '3x4x5'`); // the last one timed
   assert.equal(await b.evaluate(`${$('.timer-link')}.getAttribute('aria-current')`), 'page');
   const [options, keeping] = await b.evaluate(`(() => { const o = [...document.querySelectorAll('#timer-puzzle option')]; return [o.length, o.filter((x) => x.value.endsWith('-box')).length]; })()`);
-  assert.ok(keeping > 0 && options === 76 + keeping, `every puzzle, and the boxes that can change shape also keeping it: ${options}, ${keeping}`);
+  assert.ok(keeping > 0 && options === 78 + keeping, `every puzzle, and the boxes that can change shape also keeping it: ${options}, ${keeping}`);
   await b.evaluate(`{ const s = ${$('#timer-puzzle')}; s.value = '333'; s.dispatchEvent(new Event('change')); }`);
   await b.until(`(${on('timer/333')}) && ${scrambleReady}`);
   assert.equal(await b.evaluate(`${$('.sim-link')}.hash`), '#/collection/333');
@@ -1085,8 +1085,8 @@ try {
   await returnsTo(slabs, 'two steps back must give the cube again');
   done('the 3x3x9 Cube: thin layers turn until a side is turned');
 
-  // A middle turn of the Void Cube leaves a position that a 3x3 solver cannot solve.
-  for (const id of ['void-cube', 'mirror-cube']) {
+  // A middle turn of the Void Cube leaves a position that a 3x3 solver cannot solve. On the Arrow Cube it twists centres, which the solution must undo too.
+  for (const id of ['void-cube', 'mirror-cube', 'arrow-cube']) {
     await go(`collection/${id}`, $('.view.turnable'));
     for (const like of [/^[MES]/, /^[URFDLB]/, /^[MES]/, /^[MES]/]) {
       await turnLike(like);
@@ -1099,7 +1099,7 @@ try {
       assert.equal(await b.evaluate(solvedNow), true, await list());
     }
   }
-  done('the Void Cube and the Mirror Cube are solved by the computer, after turns of their middle layers too');
+  done('the Void Cube, the Mirror Cube and the Arrow Cube are solved by the computer, after turns of their middle layers too');
 
   const saved = (await solves()).length;
   await go('');
