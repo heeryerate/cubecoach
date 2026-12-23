@@ -104,9 +104,9 @@ const TEXT = {
   challengeNext: 'Next: {n}.',
   challengeHelped: 'Solved with Solve: not counted.',
   challengeRescramble: 'Rescramble',
-  share: 'Copy link',
+  share: 'Share link',
   shareCopied: 'Link copied.',
-  shareHere: 'Copy this link:',
+  shareNoCopy: 'Could not copy the link.',
   shareBad: "Link's scramble doesn't fit this puzzle.",
   notFound: 'There is no page here.',
 } satisfies Record<string, string>;

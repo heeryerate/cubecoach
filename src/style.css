@@ -100,7 +100,6 @@ header .name span { background: linear-gradient(180deg, var(--gold-1), var(--gol
 .turn-counts .done { background: linear-gradient(180deg, var(--gold-1), var(--gold-2)); border-color: var(--gold-2); color: #17201e; }
 .turn-counts .done[aria-pressed=true] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
 .challenge-now { font-size: .9rem; font-variant-numeric: tabular-nums; }
-.share-field { width: 100%; margin-top: .25rem; font-family: var(--mono); font-size: .8rem; }
 
 /* ---- timer page */
 .timer-page { max-width: 48rem; }

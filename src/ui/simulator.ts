@@ -129,6 +129,20 @@ export async function makePlayer(puzzle: PuzzleType, view: HTMLElement, signal: 
   return [player, kpuzzle];
 }
 
+/** Puts text on the clipboard. The clipboard API needs a secure page; elsewhere (the http test server) the old copy command still works. */
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* missing or refused */ }
+  const area = h('textarea', { readonly: true, style: 'position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none' }) as HTMLTextAreaElement;
+  area.value = text;
+  document.body.append(area);
+  area.select();
+  area.setSelectionRange(0, text.length); // iOS
+  let done = false;
+  try { done = document.execCommand('copy'); } catch { done = false; }
+  area.remove();
+  return done;
+}
+
 export interface Simulator { el: HTMLElement }
 /**
  * A scramble from a shared link, as a code (`code.ts`) or, in older links, as text. `turns`: a challenge of that many turns.
@@ -228,7 +242,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       next();
     }
 
-    const act = (f: () => void) => () => { stop(); busy = false; say(''); shareField.hidden = true; f(); draw(); };
+    const act = (f: () => void) => () => { stop(); busy = false; say(''); f(); draw(); };
     /** `drawn`: the same turn in the direction it should be seen to go, for half turns. */
     function doTurn(step: string, drawn = step): void {
       if (step === '/' && !canSlice(kpuzzle.defaultPattern().applyAlg(applied(s).join(' ')))) { say(t('simBlocked')); return; }
@@ -340,7 +354,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       playing ? 'pause' : s.pos < s.moves.length ? 'play' : !solvedNow() ? 'solve' : s.moves.length ? 'play' : 'none';
     const solveButton = withIcon(h('button', { type: 'button', id: 'solve', onclick: () => {
       const mode = solveMode();
-      stop(); busy = false; say(''); shareField.hidden = true;
+      stop(); busy = false; say('');
       if (mode === 'play') { playing = true; if (s.pos >= s.moves.length) jump(0); playOn(); }
       if (mode === 'solve') void doSolve();
       draw();
@@ -407,7 +421,6 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
 
     // ---- sharing: a link that opens this puzzle as it is now, the moves so far folded into its scramble (the user's choice).
     // A challenge not yet begun is shared as that challenge; after a move it is a plain scrambled state.
-    const shareField = h('input', { type: 'text', class: 'share-field', readonly: true, hidden: true, 'aria-label': t('shareHere') });
     const shareButton = withIcon(button(t('share'), () => {
       const untouched = challenge && challenge.of === s.scramble && s.pos === 0;
       const code = (list: readonly string[]) => encodeSteps(stepsHere(), list);
@@ -419,10 +432,15 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         if (!samePosition(now, latest)) { earlier = latest; latest = now; }
         url = link!(code(earlier), undefined, code(pathBetween(earlier, latest, half)));
       }
-      const fallback = () => { say(t('shareHere')); shareField.value = url; shareField.hidden = false; shareField.select(); };
-      if (!navigator.clipboard?.writeText) { fallback(); return; }
-      navigator.clipboard.writeText(url).then(() => say(t('shareCopied')), fallback);
+      void sendLink(url);
     }, { id: 'share' }), 'link');
+    /** A phone or tablet opens its share sheet (the user's choice); elsewhere, or if that fails, the link goes to the clipboard. */
+    async function sendLink(url: string): Promise<void> {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        try { await navigator.share({ url }); return; } catch (e) { if ((e as Error)?.name === 'AbortError') return; } // closed by the user
+      }
+      say(await copyText(url) ? t('shareCopied') : t('shareNoCopy'));
+    }
     // ---- bookmarks: up to three states of this scramble to come back to. Their numbers stay; a new scramble clears them.
     const MARKS = 3;
     let marks: (string[] | undefined)[] = Array(MARKS).fill(undefined), marksOf = s.scramble;
@@ -496,7 +514,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       challengeRow,
       h('div', { class: 'bar' }, group(t('groupSteps'), prev, next, count, countShort),
         group(t('groupBookmarks'), h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el)))),
-      message, shareField, setup, pairRow, list);
+      message, setup, pairRow, list);
     addEventListener('keydown', (e) => {
       if (busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.target instanceof Element && e.target.closest('select, textarea, input:not([type=checkbox])')) return;

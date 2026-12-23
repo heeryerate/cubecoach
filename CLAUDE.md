@@ -18,7 +18,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   (`challengeScramble`). Solving one by one's own turns counts once per scramble; after Solve it does not count. **3** solves of N mark N as done
   (the user's choice: "at least 3"). Progress is kept on the device, `cubecoach:challenge`. In a challenge Reset goes back to the scramble and
   Scramble becomes Rescramble (same N); Previous and Next are undo and redo.
-- Sharing a scramble: "Copy link" gives `#/collection/<id>?s=<scramble>`, with `&n=<N>` for a challenge and `&shape=keep` for a box keeping
+- Sharing a scramble: "Share link" (was "Copy link") gives `#/collection/<id>?s=<scramble>`, with `&n=<N>` for a challenge and `&shape=keep` for a box keeping
   its shape (for that visit only, not saved). Opening it is the import; nothing is stored on a server. A scramble that does not fit the puzzle is
   refused (`fits`). This is not the export/import of times the user rejected below: that stays out.
   Since 2026-12-22 (the user's wish) the link shares the state now: the scramble and the moves up to the current step, folded into one scramble
@@ -27,6 +27,9 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   Short links (the user's wish, same day): `#/c/<id>?m=<code>`, the steps as numbers in URL-safe base 64, encoded and decoded in the app
   (`src/sim/code.ts`): one character a step for the library's own moves, two or three for others (wide turns, Square-1 pairs), anything else
   spelled out; a step that the next undoes is dropped first. `#/c/` is short for `#/collection/`. Older links with `?s=` still open.
+- Share link (the user's wish, 2026-12-22): a phone or tablet (touch first, with `navigator.share`) opens its share sheet; otherwise the link goes
+  straight to the clipboard, "Link copied." On an http page (the test server on the network) the clipboard API is refused, so a hidden
+  textarea and the old copy command take over. No field to copy from: the user had it removed.
 - A link holds the last two states (the user's wish, 2026-12-22): `m` is the earlier one from the solved puzzle O, `p` the steps on to the one
   shared, so the receiver sees what the sender did. The earlier state is whichever came last, the state a link was opened at or the
   one last shared (the user's choice); O on a fresh scramble; sharing twice from the same position gives the same pair. Opening one shows the
@@ -37,7 +40,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.
 - Full screen (a later todo item, same day): the puzzle as large as fits, Front and Back both, side by side or one above the other (the user's
   choice). Only undo (Previous), redo (Next), Reset and Scramble stay, small (Solve was taken out later the same day; bookmarks were added), in one row along the bottom (a column at the right on a phone
-  on its side); undo, redo and Reset as icons, named on hover and for screen readers. Solve (with its Play), the step count, Copy link, Challenge, the scramble
+  on its side); undo, redo and Reset as icons, named on hover and for screen readers. Solve (with its Play), the step count, Share link, Challenge, the scramble
   and the move list wait until full screen ends. The message still shows in the row. Clock keeps its turn buttons, as it cannot be dragged.
   The library's own framing leaves the room around the puzzle for dragging the view.
 - The design (a later todo item, same day), the user's choice: CubeCoach's own look, polished, not a sibling app's; the system font, tuned.
@@ -49,12 +52,12 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   current moves keeps the later ones as redo; otherwise its own moves become the list (`mark`, `backTo` in `session.ts`). A new scramble,
   Rescramble, Reset to an empty puzzle or a shared link clears them; a challenge's Reset keeps them. Not kept on a reload. In full screen they
   stay, small, without their ×.
-- On a phone (later the same day) a cube page has two rows of buttons, the user's choice: Scramble, Solve, Reset, Copy link, Challenge; then
-  undo, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Copy link,
+- On a phone (later the same day) a cube page has two rows of buttons, the user's choice: Scramble, Solve, Reset, Share link, Challenge; then
+  undo, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Share link,
   Previous, Next and Bookmark show as icons there (`withIcon`, named on hover and for screen readers). In full screen on a phone upright
   the bookmarks have a row of their own. No hint under the puzzle ("Drag a block along an arrow…", also Loopover's): the user had it removed.
 - The controls under a puzzle (later the same day, the user's choice of three mock-ups): labelled groups, small capitals above each
-  (`group()` in `simulator.ts`): PUZZLE (Scramble, Solve, Reset, Copy link; Challenge at the right end of that row), STEPS (undo, redo,
+  (`group()` in `simulator.ts`): PUZZLE (Scramble, Solve, Reset, Share link; Challenge at the right end of that row), STEPS (undo, redo,
   the count), BOOKMARKS (Bookmark, 1 2 3). Full screen: one line of undo, redo, Reset, Scramble, Solve (back
   since a later todo item; first the user had it taken out),
   Bookmark and 1 2 3, each bookmark with its ×, so it can be removed there too. On an upright phone Scramble is a shuffle icon there
@@ -164,7 +167,7 @@ Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
   `redi.ts` and `void.ts` (the forms of Redi Cube and Void Cube, on what they share, `blocks.ts`), `mirror.ts` (the form of the Mirror Cubes, which changes), `gear.ts` (the whole Gear Cube: pieces, turns, form and search), `slabs.ts` (the 3x3x9 Cube: the same, and its scramble).
 - `src/ui/home.ts`: the main page. `src/ui/timer-page.ts`: the timer (`#/timer/<id>`), around `timer.ts`, which can show `scrambled.ts`
   (the locked scrambled puzzle; it makes its player with the simulator's `makePlayer`, so both draw every puzzle alike). `src/ui/cube.ts`: a cube's page
-  (`#/collection/<id>?s=…`, and `shareLink`): `simulator.ts` (also challenge mode and Copy link),
+  (`#/collection/<id>?s=…`, and `shareLink`): `simulator.ts` (also challenge mode and Share link),
   `dragging.ts` (pointer events and arrows), `box-view.ts` (draws the rectangular cubes, Square-1, Redi Cube, Void Cube, Mirror Cube, Gear Cube and 3x3x9 Cube with three.js),
   and the strip of nearby puzzles. `src/ui/backup.ts`: only the warning about unreadable times.
 - Keys: on the timer page space is the timer's, and it claims every key while it runs. The scrambled puzzle there takes no keys; dragging it only turns the view. On a cube page left and right arrows step the simulator.

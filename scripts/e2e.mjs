@@ -293,31 +293,31 @@ try {
     await b.until(`!${$('#solve')}.disabled && !${$('.challenge')}.hidden && !${$('.setup')}.hidden`, 60000);
     const two = (await text('.setup')).replace(/^Random turns: /, '');
     assert.equal(two.match(/\([^)]*\)|\/|[^\s()/]+/g).length, 2, `${id}: ${two}`);
-    assert.equal(await b.evaluate(`${$('[data-turns="2"]')}.getAttribute('aria-pressed')`), 'true', id);
+    assert.equal(await b.evaluate(`${$('[data-turns="2"]')}.getAttribute('aria-pressed')`), 'true', `${id} (line 296)`);
     await b.evaluate(`navigator.clipboard.writeText = async (x) => { window.copied = x; }`);
     await click('#share');
     await b.until(`${$('.simulator .message')}.textContent.startsWith('Link copied')`);
     const shared = new URL(await b.evaluate('window.copied'));
     const query = new URLSearchParams(shared.hash.split('?')[1]);
     assert.ok(shared.hash.startsWith(`#/c/${id}?`), shared.hash);
-    assert.equal(query.get('n'), '2', id);
+    assert.equal(query.get('n'), '2', `${id} (line 303)`);
     assert.match(query.get('m'), /^A[A-Za-z0-9_-]+$/, `${id}: every step by number, none spelled out`);
     // The link opens the same challenge.
     await b.evaluate(`location.hash = ${JSON.stringify(shared.hash)}`);
     await b.until(`!${$('#solve')}.disabled && ${$('.setup')}.textContent.replace(/\\s+/g, ' ') === ${JSON.stringify(`Random turns: ${two}`.replace(/\s+/g, ' '))} && ${$('[data-turns="2"]')}.getAttribute('aria-pressed') === 'true'`, 60000);
     await click('#challenge');
-    assert.equal(await b.evaluate(`${$('.challenge')}.hidden`), true, id);
+    assert.equal(await b.evaluate(`${$('.challenge')}.hidden`), true, `${id} (line 309)`);
     // A scramble of the right kind: the notation and length must fit this puzzle only.
     const challenged = await text('.setup');
     await click('#scramble-sim');
     await b.until(`!${$('#solve')}.disabled && !${$('.setup')}.hidden && ${$('.setup')}.textContent !== ${JSON.stringify(challenged)}`, 60000);
-    assert.equal((await text('.setup')).startsWith('Random turns:'), !official.includes(id), id);
+    assert.equal((await text('.setup')).startsWith('Random turns:'), !official.includes(id), `${id} (line 314)`);
     const timed = (await text('.setup')).replace(/^[^:]*: /, '').trim();
     const [pattern, min, max] = kinds[id] ?? [/./, 2, 400], length = timed.split(/\s+/).length;
-    assert.match(timed, pattern, id);
+    assert.match(timed, pattern, `${id} (line 317)`);
     assert.ok(length >= min && length <= max, `${id}: ${length} moves`);
     await settled(start);
-    assert.equal(await b.evaluate(solvedNow), false, id);
+    assert.equal(await b.evaluate(solvedNow), false, `${id} (line 320)`);
     const own = async () => {
       if (!turnable) { await b.evaluate(`document.querySelectorAll('.turns button')[1].click()`); return; }
       const { at, list } = await grab(solid ? .25 : .5, .6);
@@ -327,7 +327,7 @@ try {
     if (await b.evaluate(solvedNow)) await own(); // which solves Pyramorphix one time in twelve
     await click('#solve');
     await b.until($('#solution-kind'), 30000);
-    assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), computer.includes(id) ? 'computer' : 'retrace', id);
+    assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), computer.includes(id) ? 'computer' : 'retrace', `${id} (line 330)`);
     await b.evaluate(`(() => { const s = document.querySelector('#solve'); if (s.getAttribute('aria-label') === 'Pause') s.click(); })()`); // Solve plays it: stop
     if (['333', 'square1', 'redi-cube', 'void-cube', 'mirror-cube', 'mirror-4x4', 'gear-cube', 'cubic-3x3x9', 'megaminx', 'clock', 'starminx-combo', '1x1x3', '2x3x3', '3x4x5', '4x5x7'].includes(id)) { await settled(await b.evaluate(solvedNow) ? undefined : start); await shot('sim-' + id); } // a short solution may have played to the end
     const n = await b.evaluate(`document.querySelectorAll('#moves button').length`);
@@ -679,7 +679,7 @@ try {
   assert.equal(await text('.setup'), 'Random turns: R U', 'Reset stops the next scramble');
   await click('#prev'); await click('#next'); // undo and redo
   assert.deepEqual(await progress(), { 333: { 2: 1 } });
-  // Copy link shares the state now, the moves folded in, and after a move no longer as a challenge.
+  // Share link shares the state now, the moves folded in, and after a move no longer as a challenge.
   await click('#prev');
   await b.evaluate(`navigator.clipboard.writeText = async (x) => { window.copied = x; }`);
   await click('#share');
@@ -756,10 +756,23 @@ try {
   assert.equal(await b.evaluate(`${$('#break-shape')}.checked || ${$('#challenge')}.checked`), false);
   assert.equal(await text('.setup'), 'Shared scramble: R2 2U2');
   assert.notEqual(await b.evaluate(`JSON.parse(localStorage.getItem('cubecoach:settings')).breakShape`), false, 'only for this visit');
-  await b.evaluate(`Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })`);
+  // No clipboard API (an http page): the old copy command, no field to copy from.
+  await b.evaluate(`Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }); window.copied = undefined;
+    document.addEventListener('copy', () => { window.copied = document.querySelector('body > textarea')?.value; }, { once: true })`);
   await click('#share');
-  assert.equal(await b.evaluate(`${$('.share-field')}.hidden`), false);
-  assert.match(await b.evaluate(`${$('.share-field')}.value`), /#\/c\/3x4x5\?m=A&p=A[A-Za-z0-9_-]+&shape=keep$/);
+  await b.until(`${$('.simulator .message')}.textContent !== ''`);
+  assert.equal(await message(), 'Link copied.');
+  assert.equal(await b.evaluate(`!!document.querySelector('.share-field, .simulator textarea, .simulator input[type=text]')`), false, 'no field');
+  assert.match(await b.evaluate('window.copied'), /#\/c\/3x4x5\?m=A&p=A[A-Za-z0-9_-]+&shape=keep$/);
+  // A phone opens its share sheet with the link; closing it says nothing.
+  await b.evaluate(`window.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' }); window.sheet = [];
+    navigator.share = async ({ url }) => { window.sheet.push(url); if (window.sheet.length > 1) throw new DOMException('closed', 'AbortError'); }`);
+  await click('#share');
+  await b.until('window.sheet.length === 1');
+  assert.match(await b.evaluate('window.sheet[0]'), /#\/c\/3x4x5\?m=A&p=A[A-Za-z0-9_-]+&shape=keep$/);
+  await click('#share');
+  await b.until('window.sheet.length === 2');
+  assert.equal(await message(), '', 'closed: no message');
   await b.send('Page.reload');
   await b.until(`(${on('collection/3x4x5')}) && ${sharedReady} && ${$('#break-shape')}.checked === false`, 60000);
   await go('collection/333', $('.view.turnable'));
