@@ -719,17 +719,20 @@ try {
   assert.equal(await b.evaluate(`${$('#challenge')}.checked`), false);
   // It holds two states: S1, the link opened before (R U), and S2, where it was shared (R U U', so R), with the step between.
   assert.equal(await text('.setup'), 'Shared scramble: R U');
-  const state = (which) => `${$(`[data-state="${which}"]`)}`;
-  assert.equal(await b.evaluate(`!${$('.pair')}.hidden && ${state('earlier')}.textContent === 'S1' && ${state('latest')}.textContent === 'S2' && ${state('latest')}.getAttribute('aria-pressed') === 'true'`), true);
+  const marked = () => b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark + '=' + x.title.split(': ')[1]).join(' ')`);
+  const current = () => b.evaluate(`${$('[data-bookmark][aria-current]')}?.dataset.bookmark ?? ''`);
+  assert.deepEqual([await marked(), await current(), await b.evaluate(`!!${$('.pair')}`)], ['1=O 2=S1 3=S2', '3', false], 'its states as bookmarks: O, S1, S2');
   assert.equal(await steps(), 'Step 1 of 1');
   await make('U'); await make("U'"); await make("R'");
   assert.deepEqual(await progress(), counted, 'solving it counts for nothing');
-  await click('[data-state="earlier"]');
-  assert.deepEqual([await steps(), await b.evaluate(`${state('earlier')}.getAttribute('aria-pressed')`)], ['Step 0 of 1', 'true'], 'back to S1');
+  await click('[data-bookmark="2"]'); await still();
+  // As any bookmark: the moves made since stay to redo.
+  assert.deepEqual([(await steps()).replace(/of \d+/, ''), await current(), await text('.setup')], ['Step 0 ', '2', 'Shared scramble: R U'], 'back to S1');
+  await click('[data-bookmark="1"]'); await still();
+  assert.deepEqual([await steps(), await current(), await b.evaluate(`${$('.setup')}.hidden`)], ['No moves yet', '1', true], 'back to O');
   await click('#reset');
-  assert.equal(await steps(), 'No moves yet', 'Reset: the solved puzzle');
-  await click('[data-state="latest"]');
-  assert.equal(await steps(), 'Step 1 of 1', 'back to S2, even after Reset');
+  await click('[data-bookmark="3"]'); await still();
+  assert.deepEqual([await steps(), await current(), await text('.setup')], ['Step 1 of 1', '3', 'Shared scramble: R U'], 'back to S2, even after Reset');
   // Shared again from S2: the same pair. From a state after it: S2 and that state.
   await b.evaluate(`navigator.clipboard.writeText = async (x) => { window.copied = x; }`);
   await click('#share');
@@ -742,10 +745,11 @@ try {
   const onward = new URL(await b.evaluate('window.copied')).hash;
   await openLink(onward.slice(2).split('?')[0], onward.split('?')[1], sharedReady);
   assert.deepEqual([await text('.setup'), await steps(), await text('#moves')], ['Shared scramble: R', 'Step 1 of 1', 'U']);
+  assert.equal(await marked(), '1=O 2=S1 3=S2');
   // An older link, with the scramble written out, still opens.
   await openLink('collection/333', `s=${encodeURIComponent("R U U'")}`, sharedReady);
   assert.equal(await text('.setup'), "Shared scramble: R U U'");
-  assert.equal(await b.evaluate(`${$('.pair')}.hidden`), true, 'one state: no buttons');
+  assert.equal(await marked(), '1=O 2=S1', 'one state: O and it');
   await make('U'); await make("R'");
   assert.deepEqual(await progress(), counted, 'solving it counts for nothing');
   // Links that do not fit, a box that keeps its shape, and no clipboard.
@@ -1247,6 +1251,9 @@ try {
       // One line: undo, redo, Reset, Scramble and Solve as icons, Bookmark, 1 2 3 with their ×.
       const row = await b.evaluate(`(() => { const items = [...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent && !e.closest('.view') && !e.classList.contains('full-screen')); const mids = items.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return [Math.max(...mids) - Math.min(...mids) < 6, items.length]; })()`);
       assert.deepEqual(row, [true, 12], `${width}: full screen in one line`);
+      // Undo and redo at the left edge, Solve, Scramble and Reset at the right, the bookmarks between (no slip from one to the other).
+      assert.ok(await b.evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), [p, n, m, so, sc, re] = ['#prev', '#next', '.marks', '#solve', '#scramble-sim', '#reset'].map(r);
+        return p.left < 20 && p.right <= n.left && n.right <= m.left && m.right <= so.left && so.right <= sc.left && sc.right <= re.left && re.right > innerWidth - 20; })()`), `${width}: undo and redo far from Reset and Scramble`);
       assert.deepEqual(await b.evaluate(`['#scramble-sim', '#solve'].map((s) => [${$('#scramble-sim')} && document.querySelector(s + ' .icon').getBoundingClientRect().width > 0, document.querySelector(s + ' .label').offsetParent, document.querySelector(s).getAttribute('aria-label')])`),
         [[true, null, 'Rescramble'], [true, null, 'Play']], 'Scramble and Solve as named icons');
       assert.ok(await b.evaluate(`[...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })`), 'every button of full screen on the screen');
@@ -1259,6 +1266,13 @@ try {
   }
   await click('#solve'); assert.deepEqual(await b.evaluate(`[${$('#solve')}.textContent, ${$('#solve')}.getAttribute('aria-label'), ${$('#solve path')}.getAttribute('d')]`), ['Pause', 'Pause', 'M5.5 3v10M10.5 3v10'], 'Solve plays: Pause, word and name');
   await click('#solve'); assert.equal(await b.evaluate(`${$('#solve')}.getAttribute('aria-label')`), 'Play');
+  // A phone on its side: undo and redo at the top of the column, Solve, Scramble and Reset at the bottom.
+  await size(844, 390, true);
+  await mouse('.full-screen'); await b.until($('.simulator.full'));
+  assert.ok(await b.evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), [p, n, so, sc, re] = ['#prev', '#next', '#solve', '#scramble-sim', '#reset'].map(r);
+    return p.top < 20 && p.bottom <= n.top && n.bottom + 60 < so.top && so.bottom <= sc.top && sc.bottom <= re.top && re.bottom <= innerHeight && re.bottom > innerHeight - 20; })()`), 'on its side: undo and redo far from Reset and Scramble');
+  await shot('phone-side-full');
+  await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
   await size(1200, 850);
   await b.send('Emulation.setEmulatedMedia', { features: [] });
   done('a phone: the column of groups, names in their place, and the menu on a cube page; two rows of buttons, and full screen with bookmarks');

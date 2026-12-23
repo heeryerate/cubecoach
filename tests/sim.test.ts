@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { GROUPS, PUZZLES, puzzleById } from '../src/puzzles';
-import { applied, backTo, fresh, goTo, invert, mark, retrace, steps, turn, withSolution } from '../src/sim/session';
+import { applied, backTo, backToMark, fresh, goTo, invert, mark, markOf, retrace, sameMark, steps, turn, withSolution } from '../src/sim/session';
 import { kpuzzleFor } from '../src/sim/kpuzzle';
 import { isSolved, solve, type Solver } from '../src/sim/solve';
 import { halfTurns, randomTurns, turnsOf } from '../src/sim/turns';
@@ -62,6 +62,13 @@ describe('bookmarks', () => {
     const s = made('F'), back = backTo(s, mark(goTo(s, 0)));
     expect([back.pos, back.moves]).toEqual([0, ['F']]);
     expect(applied(backTo(fresh(['R']), []))).toEqual(['R']);
+  });
+  it('can lie on another scramble, such as the solved puzzle', () => {
+    const s = made('F', 'L'), o = { scramble: [], moves: [] }, back = backToMark(s, o);
+    expect([applied(back), back.moves]).toEqual([[], []]);
+    const again = backToMark(back, markOf(s));
+    expect([applied(again), again.pos, sameMark(markOf(again), markOf(s))]).toEqual([applied(s), 2, true]);
+    expect(backToMark(s, { scramble: [...s.scramble], moves: ['F'] }).moves).toEqual(['F', 'L']); // the same scramble, by its steps: along the moves
   });
 });
 

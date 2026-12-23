@@ -9,7 +9,7 @@ import { gearSolid } from '../sim/gear';
 import { mirrorSolid } from '../sim/mirror';
 import { arrowSolid, solveArrows } from '../sim/arrows';
 import { rediSolid } from '../sim/redi';
-import { applied, backTo, fresh, goTo, invert, mark, steps, turn, withSolution, type Session } from '../sim/session';
+import { applied, backToMark, fresh, goTo, invert, markOf, sameMark, steps, turn, withSolution, type Mark, type Session } from '../sim/session';
 import { decodeSteps, dropReverses, encodeSteps, pathBetween, stepList } from '../sim/code';
 import { isSolved, solve, type Solver } from '../sim/solve';
 import { canTurnSlab, slabSolid } from '../sim/slabs';
@@ -262,7 +262,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         if (mine !== job || signal.aborted) return;
         s = fresh(steps(text), half); say(''); picture(applied(s));
         origin = puzzle.event ? 'official' : 'random';
-        forgetStates();
+        forgetStates(); clearMarks();
       } catch {
         if (mine !== job) return;
         say(t('simNoScramble'));
@@ -305,7 +305,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         s = fresh(steps(text), half); say(''); picture(applied(s));
         origin = 'random';
         challenge.of = s.scramble;
-        forgetStates();
+        forgetStates(); clearMarks();
       } catch {
         if (mine !== job) return;
         say(t('simNoScramble'));
@@ -365,7 +365,11 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     // A word, except in full screen on a phone.
     const scrambleButton = withIcon(button(t('simScramble'), () => { void (challenge ? doChallenge(challenge.turns) : doScramble()); }, { id: 'scramble-sim' }), 'shuffle', 'word-icon');
     // In a challenge, Reset goes back to the scramble.
-    const resetButton = withIcon(button(t('simReset'), () => { s = fresh(challenge ? s.scramble : [], half); picture(applied(s)); }, { id: 'reset' }), 'reset');
+    // Reset keeps the bookmarks in a challenge, and after a link was opened, as O is one of them.
+    const resetButton = withIcon(button(t('simReset'), () => {
+      if (!challenge && !linked) clearMarks();
+      s = fresh(challenge ? s.scramble : [], half); picture(applied(s));
+    }, { id: 'reset' }), 'reset');
 
     const challengeBox = h('input', { type: 'checkbox', id: 'challenge', onchange: act(() => {
       if (challengeBox.checked) void doChallenge(nextTurns());
@@ -395,33 +399,11 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     let earlier: string[] = [], latest: string[] = [];
     /** The link this session came from, if it holds two states: the first, and the steps on to the second. */
     let pair: { from: string[]; path: string[] } | undefined;
-    function forgetStates(): void { earlier = []; latest = []; pair = undefined; }
+    /** Set while the bookmarks hold a link's states. */
+    let linked = false;
+    function forgetStates(): void { earlier = []; latest = []; pair = undefined; linked = false; }
     const samePosition = (a: readonly string[], b: readonly string[]) =>
       kpuzzle.defaultPattern().applyAlg(a.join(' ')).isIdentical(kpuzzle.defaultPattern().applyAlg(b.join(' ')));
-    /** Back to the first state of the link (0) or the one shared (the end), with the steps between in the list. */
-    const toState = (end: boolean) => () => {
-      if (!pair) return;
-      s = { ...fresh(pair.from, half), moves: pair.path, pos: end ? pair.path.length : 0 };
-      picture(applied(s));
-    };
-    const toEarlier = button('S1', toState(false), { class: 'to-state', 'data-state': 'earlier' });
-    const toLatest = button('S2', toState(true), { class: 'to-state', 'data-state': 'latest' });
-    const pairRow = h('p', { class: 'pair', hidden: true }, h('span', {}, t('sharedStates')), toEarlier, toLatest);
-    function drawPair(): void {
-      pairRow.hidden = !pair;
-      if (!pair) return;
-      // In the user's names: O is the solved puzzle, S1 and S2 the states after it.
-      const [first, second] = pair.from.length ? ['S1', 'S2'] : ['O', 'S1'];
-      const here = s.scramble === pair.from && s.moves === pair.path;
-      for (const [b, name, at] of [[toEarlier, first, 0], [toLatest, second, pair.path.length]] as const) {
-        b.textContent = name;
-        b.title = t(b === toEarlier ? 'toEarlier' : 'toLatest', { name });
-        b.setAttribute('aria-label', b.title);
-        b.setAttribute('aria-pressed', String(here && s.pos === at));
-        b.disabled = busy;
-      }
-    }
-
     // ---- sharing: a link that opens this puzzle as it is now, the moves so far folded into its scramble (the user's choice).
     // A challenge not yet begun is shared as that challenge; after a move it is a plain scrambled state.
     const shareButton = withIcon(button(t('share'), () => {
@@ -444,29 +426,29 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       }
       say(await copyText(url) ? t('shareCopied') : t('shareNoCopy'));
     }
-    // ---- bookmarks: up to three states of this scramble to come back to. Their numbers stay; a new scramble clears them.
+    // ---- bookmarks: up to three states to come back to. Their numbers stay; a new scramble clears them. A link opened marks
+    // its states, O, S1 and S2, those that differ (the user's wish); they may lie on another scramble, so a bookmark holds its own.
     const MARKS = 3;
-    let marks: (string[] | undefined)[] = Array(MARKS).fill(undefined), marksOf = s.scramble;
-    const sameAs = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((m, i) => m === b[i]);
-    const bookmarkButton = withIcon(button(t('bookmark'), () => { const free = marks.indexOf(undefined); if (free >= 0) marks[free] = mark(s); }, { id: 'bookmark' }), 'bookmark');
+    let marks: ((Mark & { name?: string }) | undefined)[] = Array(MARKS).fill(undefined);
+    const clearMarks = () => { marks = Array(MARKS).fill(undefined); };
+    const bookmarkButton = withIcon(button(t('bookmark'), () => { const free = marks.indexOf(undefined); if (free >= 0) marks[free] = markOf(s); }, { id: 'bookmark' }), 'bookmark');
     const markButtons = marks.map((_, i) => {
-      const go = button(String(i + 1), () => { const m = marks[i]; if (m) { s = backTo(s, m); picture(applied(s)); } }, { 'data-bookmark': String(i + 1) });
+      const go = button(String(i + 1), () => { const m = marks[i]; if (m) { s = backToMark(s, m); picture(applied(s)); } }, { 'data-bookmark': String(i + 1) });
       const remove = button('×', () => { marks[i] = undefined; }, { class: 'unmark', 'aria-label': t('bookmarkRemove', { n: i + 1 }), title: t('bookmarkRemove', { n: i + 1 }) });
       return { go, el: h('span', { class: 'mark', hidden: true }, go, remove) };
     });
     function drawMarks(): void {
-      if (marksOf !== s.scramble) { marksOf = s.scramble; marks = Array(MARKS).fill(undefined); }
-      const now = mark(s), full = marks.every(Boolean);
-      bookmarkButton.disabled = busy || full || marks.some((m) => m && sameAs(m, now));
+      const now = markOf(s), full = marks.every(Boolean);
+      bookmarkButton.disabled = busy || full || marks.some((m) => m && sameMark(m, now));
       bookmarkButton.title = full ? t('bookmarkFull') : t('bookmark');
       markButtons.forEach(({ go, el }, i) => {
         const m = marks[i];
         el.hidden = !m;
         if (!m) return;
         go.disabled = busy;
-        go.title = t('bookmarkName', { n: i + 1, k: m.length });
+        go.title = m.name ? t('bookmarkState', { n: i + 1, name: m.name }) : t('bookmarkName', { n: i + 1, k: m.moves.length });
         go.setAttribute('aria-label', go.title);
-        if (sameAs(m, now)) go.setAttribute('aria-current', 'true'); else go.removeAttribute('aria-current');
+        if (sameMark(m, now)) go.setAttribute('aria-current', 'true'); else go.removeAttribute('aria-current');
       });
     }
     const list = h('ol', { class: 'moves', id: 'moves' });
@@ -491,7 +473,6 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       setup.hidden = s.scramble.length === 0 && !(pair && s.scramble === pair.from);
       setup.textContent = pair && s.scramble === pair.from && pair.from.length === 0 ? t('simSharedSolved')
         : `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.join(' ')}`;
-      drawPair();
       if (listed !== s.moves) {
         listed = s.moves;
         items = s.moves.map((m, i) => button(m, () => jump(i + 1)));
@@ -517,7 +498,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       challengeRow,
       h('div', { class: 'bar' }, group(t('groupSteps'), prev, next, count, countShort),
         group(t('groupBookmarks'), h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el)))),
-      message, setup, pairRow, list);
+      message, setup, list);
     addEventListener('keydown', (e) => {
       if (busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.target instanceof Element && e.target.closest('select, textarea, input:not([type=checkbox])')) return;
@@ -551,6 +532,17 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         earlier = [];
       }
       latest = dropReverses(applied(s), half);
+      // The link's states as bookmarks, those that differ: O, the first and the one shared (O and S1 when the first is O).
+      const states: (Mark & { name: string })[] = [{ scramble: [], moves: [], name: 'O' }, { scramble: s.scramble, moves: [], name: '' }];
+      if (s.moves.length) states.push({ scramble: s.scramble, moves: s.moves, name: '' });
+      clearMarks();
+      let n = 0;
+      for (const m of states) {
+        if (marks.slice(0, n).some((k) => k && samePosition([...k.scramble, ...k.moves], [...m.scramble, ...m.moves]))) continue;
+        marks[n] = { ...m, name: m.name || `S${n}` };
+        n++;
+      }
+      linked = true;
       picture(applied(s));
       origin = turns !== undefined ? 'random' : 'shared';
       if (challenge) challenge.of = s.scramble;

@@ -226,29 +226,32 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 #solve[aria-label=Pause] .icon path, #solve[aria-label=Solve] .icon path { fill: none; }
 .full > .full-screen { top: 1rem; right: 1rem; }
 @media (max-width: 40rem) { /* a phone upright: the bookmarks get a row of their own, so nothing runs off the edge */
-  .simulator.full { grid-template-rows: minmax(0, 1fr) max-content max-content max-content; gap: .4rem .3rem; }
+  /* Undo and redo at the left edge, Solve, Scramble and Reset at the right (the user's wish: no slip from one to the other) */
+  .simulator.full { grid-template: minmax(0, 1fr) max-content max-content max-content / repeat(3, max-content) minmax(0, 1fr) repeat(3, max-content); gap: .4rem .2rem; }
+  .full .marks { grid-area: 2 / 3; }
+  .full #solve { grid-area: 2 / 5; } .full #scramble-sim { grid-area: 2 / 6; } .full #reset { grid-area: 2 / 7; }
   .full .message { grid-area: 3 / 1 / 4 / -1; }
   .full .turns { grid-area: 4 / 1 / 5 / -1; }
   /* One line: undo, redo, Reset, Scramble as a shuffle icon, Bookmark, 1 2 3 with their × */
   .full .with-icon:not([hidden]), .full #scramble-sim, .full #solve { display: grid; place-items: center; width: 2.125rem; padding: 0; }
   .full :is(#scramble-sim, #solve) .icon { display: block; }
   .full :is(#scramble-sim, #solve) .label { display: none; }
-  .full .marks { gap: .25rem; }
+  .full .marks { gap: .2rem; }
   .simulator.full .mark [data-bookmark] { padding-inline: .45rem .1rem; }
   .simulator.full .mark .unmark { padding-inline: .2rem .4rem; }
 }
 @media (max-height: 30rem) and (orientation: landscape) { /* a phone on its side: the row becomes a column at the right edge */
-  .simulator.full { grid-template: repeat(7, max-content) minmax(0, 1fr) max-content / minmax(0, 1fr) max-content; }
+  /* Undo and redo at the top, Solve, Scramble and Reset at the bottom */
+  .simulator.full { grid-template: repeat(4, max-content) minmax(0, 1fr) repeat(4, max-content) / minmax(0, 1fr) max-content; }
   .full > .view { grid-area: 1 / 1 / -1 / 2; }
-  .full #prev { grid-area: 1 / 2; } .full #next { grid-area: 2 / 2; } .full #reset { grid-area: 3 / 2; }
-  .full #scramble-sim { grid-area: 4 / 2; }
+  .full #prev { grid-area: 1 / 2; } .full #next { grid-area: 2 / 2; }
   .full .with-icon:not([hidden]) { width: auto; }
-  .full #solve { grid-area: 5 / 2; }
-  .full .marks { grid-area: 6 / 2; max-width: 10rem; flex-wrap: wrap; }
+  .full .marks { grid-area: 3 / 2; max-width: 10rem; flex-wrap: wrap; }
   .full .marks > #bookmark { flex: 1 0 100%; }
-  .full > .full-screen { position: static; grid-area: 7 / 2; justify-content: center; }
-  .full .turns { grid-area: 8 / 2; align-self: start; max-width: 10rem; max-height: 100%; overflow-y: auto; }
-  .full .message { grid-area: 9 / 2; max-width: 7rem; white-space: normal; }
+  .full > .full-screen { position: static; grid-area: 4 / 2; justify-content: center; }
+  .full .turns { grid-area: 5 / 2; align-self: start; max-width: 10rem; max-height: 100%; overflow-y: auto; }
+  .full .message { grid-area: 6 / 2; max-width: 7rem; white-space: normal; }
+  .full #solve { grid-area: 7 / 2; } .full #scramble-sim { grid-area: 8 / 2; } .full #reset { grid-area: 9 / 2; }
 }
 button:disabled { opacity: .4; cursor: default; }
 .count { margin: 0 .5rem; font-variant-numeric: tabular-nums; }
@@ -268,8 +271,6 @@ button:disabled { opacity: .4; cursor: default; }
 @keyframes win { from { transform: scale(.92); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .simulator .message.win { animation: none; } }
 .setup { font-family: var(--mono); font-size: .82rem; color: var(--soft); overflow-wrap: break-word; }
-.pair { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--soft); }
-.pair .to-state { padding: .2rem .65rem; font-family: var(--mono); }
 .moves { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem; max-height: 11rem; overflow-y: auto; }
 .moves button { font-family: var(--mono); font-size: .9rem; font-weight: 500; padding: .2rem .55rem; min-height: 2rem; border-radius: 8px; }
 .moves .later { color: var(--soft); background: none; border-color: var(--line); }

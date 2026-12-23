@@ -33,8 +33,9 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - A link holds the last two states (the user's wish, 2026-12-22): `m` is the earlier one from the solved puzzle O, `p` the steps on to the one
   shared, so the receiver sees what the sender did. The earlier state is whichever came last, the state a link was opened at or the
   one last shared (the user's choice); O on a fresh scramble; sharing twice from the same position gives the same pair. Opening one shows the
-  shared state with the steps between in the list, and two buttons, "Link's states: S1 S2" (O and S1 when the earlier one is O), go back to
-  either at any time; Reset still goes to O. An untouched challenge still shares just its scramble with `n`.
+  shared state with the steps between in the list. Since 2026-12-23 (the user's wish) O, S1 and S2 become bookmarks 1 2 3, those that differ
+  (O and S1 when the earlier one is O; O and the scramble for an older link or an untouched challenge), named on hover ("Bookmark 2: S1");
+  the row "Link's states: S1 S2" was removed. Reset keeps them. An untouched challenge still shares just its scramble with `n`.
 - The timer page can show the puzzle as the scramble leaves it (a later todo item, same day): front and back side by side, as in the simulator,
   turned around by dragging but locked, so no layer turns (`src/ui/scrambled.ts`). Behind the checkbox "Show scrambled puzzle", **off at first**
   (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.
@@ -49,13 +50,14 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   The group tabs keep normal weight, or they no longer fit in one row at 1440px. Shown first as a sample on the 3x3's page, then approved.
 - Bookmarks (a later todo item, same day), on every simulator: "Bookmark" keeps the state now; up to three, numbered 1-3 (a number stays
   when another is removed with its ×). A fourth is not allowed (the user's choice): the button is greyed out at three. Going back to one on the
-  current moves keeps the later ones as redo; otherwise its own moves become the list (`mark`, `backTo` in `session.ts`). A new scramble,
-  Rescramble, Reset to an empty puzzle or a shared link clears them; a challenge's Reset keeps them. Not kept on a reload. In full screen they
+  current moves keeps the later ones as redo; otherwise its own moves become the list (`mark`, `backTo` in `session.ts`). A bookmark holds its scramble too (`Mark` in `session.ts`), so it can be O.
+  A new scramble, Rescramble or Reset to an empty puzzle clears them, a shared link replaces them with its states; a challenge's Reset, and
+  Reset after a link was opened, keep them. Not kept on a reload. In full screen they
   stay, small, without their ×.
 - On a phone (later the same day) a cube page has two rows of buttons, the user's choice: Scramble, Solve, Reset, Share link, Challenge; then
   undo, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Share link,
-  Previous, Next and Bookmark show as icons there (`withIcon`, named on hover and for screen readers). In full screen on a phone upright
-  the bookmarks have a row of their own. No hint under the puzzle ("Drag a block along an arrow…", also Loopover's): the user had it removed.
+  Previous, Next and Bookmark show as icons there (`withIcon`, named on hover and for screen readers). In full screen on a phone undo and
+  redo sit at one end, Solve, Scramble and Reset at the other (the user's wish, 2026-12-23: no slip from one to the other); upright at the left and right edges, on its side at the top and bottom of the column. No hint under the puzzle ("Drag a block along an arrow…", also Loopover's): the user had it removed.
 - The controls under a puzzle (later the same day, the user's choice of three mock-ups): labelled groups, small capitals above each
   (`group()` in `simulator.ts`): PUZZLE (Scramble, Solve, Reset, Share link; Challenge at the right end of that row), STEPS (undo, redo,
   the count), BOOKMARKS (Bookmark, 1 2 3). Full screen: one line of undo, redo, Reset, Scramble, Solve (back

@@ -57,3 +57,15 @@ export function backTo(s: Session, marked: readonly string[]): Session {
   if (marked.length <= s.moves.length && marked.every((m, i) => s.moves[i] === m)) return goTo(s, marked.length);
   return { scramble: s.scramble, half: s.half, moves: [...marked], pos: marked.length };
 }
+
+/** A bookmark that can lie on another scramble too, such as the solved puzzle: a scramble and the moves after it. */
+export interface Mark { scramble: string[]; moves: string[] }
+export const markOf = (s: Session): Mark => ({ scramble: s.scramble, moves: mark(s) });
+const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((m, i) => m === b[i]);
+export const sameMark = (a: Mark, b: Mark): boolean => same(a.scramble, b.scramble) && same(a.moves, b.moves);
+
+/** Back to a bookmark: along this scramble's moves as `backTo` does, or on its own scramble. */
+export function backToMark(s: Session, m: Mark): Session {
+  if (same(s.scramble, m.scramble)) return backTo(s, m.moves);
+  return { scramble: m.scramble, half: s.half, moves: [...m.moves], pos: m.moves.length };
+}
