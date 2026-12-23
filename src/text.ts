@@ -82,7 +82,6 @@ const TEXT = {
   simScrambled: 'Scrambled with:',
   simRandom: 'Random turns:',
   simShared: 'Shared scramble:',
-  simSharedSolved: 'Shared from the solved puzzle.',
   simNoScramble: 'Scramble failed.',
   simScrambling: 'Scrambling…',
   simSolving: 'Solving…',

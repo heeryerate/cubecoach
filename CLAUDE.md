@@ -35,7 +35,8 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   one last shared (the user's choice); O on a fresh scramble; sharing twice from the same position gives the same pair. Opening one shows the
   shared state with the steps between in the list. Since 2026-12-23 (the user's wish) O, S1 and S2 become bookmarks 1 2 3, those that differ
   (O and S1 when the earlier one is O; O and the scramble for an older link or an untouched challenge), named on hover ("Bookmark 2: S1");
-  the row "Link's states: S1 S2" was removed. Reset keeps them. An untouched challenge still shares just its scramble with `n`.
+  the row "Link's states: S1 S2" was removed. Reset keeps them. A two-state link opens from O, its steps all in the list (the user's wish), so
+  undo and redo pass through O, S1 and S2; no "Shared scramble" line then. Older `?s=` links and challenges keep their scramble. An untouched challenge still shares just its scramble with `n`.
 - The timer page can show the puzzle as the scramble leaves it (a later todo item, same day): front and back side by side, as in the simulator,
   turned around by dragging but locked, so no layer turns (`src/ui/scrambled.ts`). Behind the checkbox "Show scrambled puzzle", **off at first**
   (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.
@@ -52,7 +53,8 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   when another is removed with its ×). A fourth is not allowed (the user's choice): the button is greyed out at three. Going back to one on the
   current moves keeps the later ones as redo; otherwise its own moves become the list (`mark`, `backTo` in `session.ts`). A bookmark holds its scramble too (`Mark` in `session.ts`), so it can be O.
   A new scramble, Rescramble or Reset to an empty puzzle clears them, a shared link replaces them with its states; a challenge's Reset, and
-  Reset after a link was opened, keep them. Not kept on a reload. In full screen they
+  Reset after a link was opened, keep them. The step list is grouped by the bookmarks that lie on it (the user's wish, 2026-12-23):
+  from the start to the first, from it to the next, in two tints by turns with a gap between (`data-group`, `.group-start`); steps after the last in no group. Not kept on a reload. In full screen they
   stay, small, without their ×.
 - On a phone (later the same day) a cube page has two rows of buttons, the user's choice: Scramble, Solve, Reset, Share link, Challenge; then
   undo, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Share link,
@@ -75,7 +77,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
     "5 turns done! Next: 6.", "Link copied." and so on (`text.ts`; the timer page keeps its own wording).
   - One Solve button, no Play button: Solve finds the solution and plays it at once; while it plays it reads Pause, with steps left to play Play
     (also at the end of a solved list, from the start), at the end of an unsolved one Solve; nothing to do, greyed out. In full screen too (a later item).
-- The back view (a later todo item, the user's choices): Off, Thumbnail or Side by side, by a small switch at the bottom left of the picture
+- The back view (a later todo item, the user's choices): Off, Thumbnail or Side by side, by a small switch at the bottom left of the picture (made smaller 2026-12-23, so it covers less of the puzzle; the chosen one a chip inside its frame)
   (`src/ui/backview.ts`), also in full screen and on the timer's scrambled puzzle. **Thumbnail is the default**: the front fills the view, the back
   is a small square in the top left corner (28% of the shorter side), named Back under it. Kept on the device (`settings().backView`) for every puzzle.
   The library keeps both views (changing its `backView` on a running player is a trap): only their layout changes. Where they overlap, the
@@ -140,6 +142,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   Do not add them back.
 - No pages for the user's own puzzles and no export or import of times: the user found them not useful. So clearing the browser's
   data erases the times and the challenge progress. Times saved for such pages (`c:<name>`) stay stored, unseen. (Sharing one scramble by link, 2026-12-21, is the only export.)
+- The simulator is centred on a wide page (`.cube`, the user's wish, 2026-12-23).
 - Each cube page ends with small pictures of its group, and Previous and Next through all 78.
 - Casual timer: +2 and DNF by hand; the 15-second inspection is a setting, off at first.
 - English only (Chinese was built, then removed at the user's request).

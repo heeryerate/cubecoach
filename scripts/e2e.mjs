@@ -715,24 +715,29 @@ try {
   await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
   // A link to a state partway: a plain shared scramble, not a challenge.
   const counted = await progress();
-  await openLink(partwayLink.hash.slice(2).split('?')[0], partwayLink.hash.split('?')[1], sharedReady);
+  // A two-state link opens from O, its states as bookmarks, so undo and redo pass through them all.
+  const linkReady = `${$('[data-bookmark][aria-current]')} && !${$('#solve')}.disabled`;
+  await openLink(partwayLink.hash.slice(2).split('?')[0], partwayLink.hash.split('?')[1], linkReady);
   assert.equal(await b.evaluate(`${$('#challenge')}.checked`), false);
   // It holds two states: S1, the link opened before (R U), and S2, where it was shared (R U U', so R), with the step between.
-  assert.equal(await text('.setup'), 'Shared scramble: R U');
   const marked = () => b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark + '=' + x.title.split(': ')[1]).join(' ')`);
   const current = () => b.evaluate(`${$('[data-bookmark][aria-current]')}?.dataset.bookmark ?? ''`);
-  assert.deepEqual([await marked(), await current(), await b.evaluate(`!!${$('.pair')}`)], ['1=O 2=S1 3=S2', '3', false], 'its states as bookmarks: O, S1, S2');
-  assert.equal(await steps(), 'Step 1 of 1');
+  const grouped = () => b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => (x.parentElement.classList.contains('group-start') ? '|' : '') + (x.dataset.group ?? '-')).join(' ')`);
+  assert.deepEqual([await marked(), await current(), await b.evaluate(`!!${$('.pair')}`), await b.evaluate(`${$('.setup')}.hidden`)], ['1=O 2=S1 3=S2', '3', false, true], 'its states as bookmarks: O, S1, S2');
+  assert.deepEqual([await steps(), await text('#moves'), await grouped()], ['Step 3 of 3', "RUU'", '|a a |b'], 'from O, grouped O to S1 and S1 to S2');
+  for (let i = 0; i < 3; i++) { await click('#prev'); await still(); }
+  assert.deepEqual([await steps(), await current()], ['Step 0 of 3', '1'], 'undo goes back to O');
+  await click('#next'); await click('#next'); await still();
+  assert.equal(await current(), '2', 'and on through S1');
+  await click('#next'); await still();
   await make('U'); await make("U'"); await make("R'");
   assert.deepEqual(await progress(), counted, 'solving it counts for nothing');
+  assert.equal(await grouped(), '|a a |b - - -', 'steps after the last bookmark in no group');
   await click('[data-bookmark="2"]'); await still();
-  // As any bookmark: the moves made since stay to redo.
-  assert.deepEqual([(await steps()).replace(/of \d+/, ''), await current(), await text('.setup')], ['Step 0 ', '2', 'Shared scramble: R U'], 'back to S1');
-  await click('[data-bookmark="1"]'); await still();
-  assert.deepEqual([await steps(), await current(), await b.evaluate(`${$('.setup')}.hidden`)], ['No moves yet', '1', true], 'back to O');
+  assert.deepEqual([await steps(), await current()], ['Step 2 of 6', '2'], 'back to S1, the moves since kept to redo');
   await click('#reset');
   await click('[data-bookmark="3"]'); await still();
-  assert.deepEqual([await steps(), await current(), await text('.setup')], ['Step 1 of 1', '3', 'Shared scramble: R U'], 'back to S2, even after Reset');
+  assert.deepEqual([await steps(), await current()], ['Step 3 of 3', '3'], 'back to S2, even after Reset');
   // Shared again from S2: the same pair. From a state after it: S2 and that state.
   await b.evaluate(`navigator.clipboard.writeText = async (x) => { window.copied = x; }`);
   await click('#share');
@@ -743,8 +748,8 @@ try {
   await click('#share');
   await b.until(`window.copied`);
   const onward = new URL(await b.evaluate('window.copied')).hash;
-  await openLink(onward.slice(2).split('?')[0], onward.split('?')[1], sharedReady);
-  assert.deepEqual([await text('.setup'), await steps(), await text('#moves')], ['Shared scramble: R', 'Step 1 of 1', 'U']);
+  await openLink(onward.slice(2).split('?')[0], onward.split('?')[1], linkReady);
+  assert.deepEqual([await steps(), await text('#moves')], ['Step 2 of 2', 'RU']);
   assert.equal(await marked(), '1=O 2=S1 3=S2');
   // An older link, with the scramble written out, still opens.
   await openLink('collection/333', `s=${encodeURIComponent("R U U'")}`, sharedReady);
@@ -818,6 +823,7 @@ try {
     await make('U'); await make('L');
     await click('#bookmark');
     assert.equal(await marked(), '1 2');
+    assert.equal(await b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => (x.parentElement.classList.contains('group-start') ? '|' : '') + (x.dataset.group ?? '-')).join(' ')`), '|a a a |b b', 'the steps grouped by the bookmarks');
     await click('[data-bookmark="1"]'); await still();
     assert.deepEqual([await steps(), await moves(), await current()], ['Step 3 of 5', 'U L R U L', '1'], 'back along the moves');
     await click('#next'); await still(); assert.equal(await steps(), 'Step 4 of 5', 'the later ones can be redone');
@@ -864,6 +870,7 @@ try {
     await b.send('Page.reload'); await b.until($('.view.turnable'), 60000);
     assert.equal(await marked(), '', 'not kept on a reload');
   }
+  assert.ok(await b.evaluate(`(() => { const r = ${$('.simulator')}.getBoundingClientRect(); return innerWidth < 1000 || Math.abs(r.left + r.width / 2 - document.documentElement.clientWidth / 2) < 3; })()`), 'the simulator in the middle of the page');
   done('bookmarks: three at most, back along the moves or by their own, cleared by a new scramble');
 
   // Dragging in detail, on the 3x3: in both views, also after looking around.

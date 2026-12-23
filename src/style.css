@@ -91,7 +91,7 @@ header .name span { background: linear-gradient(180deg, var(--gold-1), var(--gol
 .line { display: block; min-height: 1.4rem; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
 
 /* ---- cube page: the simulator, as wide as is useful */
-.cube { max-width: 60rem; }
+.cube { max-width: 60rem; margin-inline: auto; }
 .challenge { margin-top: .75rem; padding: .75rem .9rem; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--lift); }
 .challenge > .soft { font-size: .85rem; font-weight: 550; }
 .turn-counts { display: flex; flex-wrap: wrap; gap: .3rem; margin: .4rem 0; }
@@ -173,12 +173,13 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 .reset-view:hover, .full-screen:hover { background: var(--fill); }
 .reset-view { position: absolute; right: .5rem; bottom: .5rem; font-size: .85rem; min-height: 2rem; padding: .2rem .7rem; }
 /* The view from behind: off, small in the top left corner (--thumb wide, 8px in), or beside the front. A switch at the bottom left. */
-.back-switch { position: absolute; left: .5rem; bottom: .5rem; z-index: 2; display: flex; border-radius: 10px; overflow: hidden;
+/* Small, so it covers little of the puzzle; the chosen one a chip inside the frame, clear of its edge */
+.back-switch { position: absolute; left: .5rem; bottom: .5rem; z-index: 2; display: flex; gap: 2px; padding: 2px; border-radius: 9px;
   background: color-mix(in srgb, var(--card) 85%, transparent); border: 1px solid var(--line); box-shadow: var(--lift); }
-.back-switch button { display: grid; place-items: center; min-height: 2rem; width: 2.25rem; padding: 0; border-radius: 0; background: none; color: var(--soft); }
-.back-switch button:hover { background: var(--fill); color: inherit; }
-.back-switch button[aria-pressed=true] { background: var(--fill-2); color: inherit; }
-.back-switch svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.view .back-switch button { display: grid; place-items: center; min-height: 1.6rem; height: 1.6rem; width: 1.75rem; padding: 0; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--soft); }
+.view .back-switch button:hover { background: var(--fill); color: inherit; }
+.view .back-switch button[aria-pressed=true] { background: var(--fill-2); border-color: var(--line); color: inherit; }
+.back-switch svg { width: .9rem; height: .9rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
 .view[data-back=thumb] .side-name.back { left: .85rem; top: calc(var(--thumb) + 8px + .35rem); }
 .view[data-back=thumb] .side-name:not(.back) { left: calc(var(--thumb) + 8px + .85rem); }
 .view[data-back=off] .side-name.back { display: none; }
@@ -274,6 +275,12 @@ button:disabled { opacity: .4; cursor: default; }
 .moves { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem; max-height: 11rem; overflow-y: auto; }
 .moves button { font-family: var(--mono); font-size: .9rem; font-weight: 500; padding: .2rem .55rem; min-height: 2rem; border-radius: 8px; }
 .moves .later { color: var(--soft); background: none; border-color: var(--line); }
+/* Steps grouped by the bookmarks, from one to the next: two tints in turn, and a gap before each group */
+.moves [data-group=a] { background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
+.moves [data-group=b] { background: color-mix(in srgb, var(--link) 16%, var(--card)); }
+.moves .later[data-group=a] { background: none; border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.moves .later[data-group=b] { background: none; border-color: color-mix(in srgb, var(--link) 45%, transparent); }
+.moves .group-start:not(:first-child) { margin-left: .6rem; }
 .moves [aria-current] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .moves .divider { flex: 0 0 100%; font-weight: 650; font-size: .85rem; color: var(--soft); padding-top: .5rem; }
 /* The timer's scrambled puzzle: turned around by dragging, never turned itself */

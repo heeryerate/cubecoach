@@ -470,9 +470,8 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       drawMarks();
       count.textContent = s.moves.length ? t('simCount', { at: s.pos, of: s.moves.length }) : t('simNoMoves');
       countShort.textContent = `${s.pos}/${s.moves.length}`;
-      setup.hidden = s.scramble.length === 0 && !(pair && s.scramble === pair.from);
-      setup.textContent = pair && s.scramble === pair.from && pair.from.length === 0 ? t('simSharedSolved')
-        : `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.join(' ')}`;
+      setup.hidden = s.scramble.length === 0;
+      setup.textContent = `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.join(' ')}`;
       if (listed !== s.moves) {
         listed = s.moves;
         items = s.moves.map((m, i) => button(m, () => jump(i + 1)));
@@ -483,7 +482,13 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
             t(s.solution.kind === 'computer' ? 'simComputer' : 'simRetrace'))] : []),
           ...items.slice(split).map(li));
       }
+      // Grouped by the bookmarks that lie on these moves: from the start to the first, from it to the next, and so on.
+      const bounds = [...new Set(marks.filter((m): m is Mark => !!m && sameMark({ scramble: m.scramble, moves: [] }, { scramble: s.scramble, moves: [] })
+        && m.moves.length <= s.moves.length && m.moves.every((x, i) => s.moves[i] === x)).map((m) => m.moves.length).filter((n) => n > 0))].sort((a, b) => a - b);
       items.forEach((b, i) => {
+        const k = bounds.findIndex((n) => i < n);
+        if (k < 0) delete b.dataset.group; else b.dataset.group = k % 2 ? 'b' : 'a';
+        b.parentElement!.classList.toggle('group-start', k >= 0 && i === (bounds[k - 1] ?? 0));
         b.classList.toggle('later', i >= s.pos);
         if (i === s.pos - 1) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
       });
@@ -524,7 +529,8 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       if (turns !== undefined && path === undefined && store) { readProgress(); challenge = { turns, counted: false, helped: false }; }
       if (path !== undefined) {
         pair = { from: from!, path: between! };
-        s = { ...fresh(pair.from, half), moves: pair.path, pos: pair.path.length };
+        // From O, so undo and redo pass through all its states (the user's wish); the bookmarks below mark them.
+        s = { ...fresh([], half), moves: [...pair.from, ...pair.path], pos: pair.from.length + pair.path.length };
         earlier = dropReverses(pair.from, half);
       } else {
         pair = undefined;
@@ -533,8 +539,9 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       }
       latest = dropReverses(applied(s), half);
       // The link's states as bookmarks, those that differ: O, the first and the one shared (O and S1 when the first is O).
-      const states: (Mark & { name: string })[] = [{ scramble: [], moves: [], name: 'O' }, { scramble: s.scramble, moves: [], name: '' }];
-      if (s.moves.length) states.push({ scramble: s.scramble, moves: s.moves, name: '' });
+      const states: (Mark & { name: string })[] = [{ scramble: [], moves: [], name: 'O' }];
+      if (pair) states.push({ scramble: s.scramble, moves: pair.from, name: '' }, { scramble: s.scramble, moves: s.moves, name: '' });
+      else states.push({ scramble: s.scramble, moves: [], name: '' });
       clearMarks();
       let n = 0;
       for (const m of states) {
