@@ -9,6 +9,9 @@ import { openBrowser, serve } from './browser.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'src/assets/puzzles'), mixed = join(root, 'src/assets/scrambled');
 const site = await serve(join(root, 'dist'));
 for (const folder of [out, mixed]) mkdirSync(folder, { recursive: true });
+// These get a longer scramble than the Scramble button's: a challenge of so many turns. Square-1's usual one leaves it almost a cube,
+// and Gear Cube's 15 half turns barely mix it; challenge turns change Square-1's shape at every possible `/`.
+const LONG = { 'square1': 50, 'gear-cube': 50 };
 let ids = process.argv.slice(2).length ? process.argv.slice(2) : undefined;
 
 /** What is on the screen, once two looks in a row are the same, not empty and not `before`. */
@@ -40,8 +43,16 @@ async function draw(b, id) {
   await sharp(Buffer.from(solved, 'base64')).trim().resize(440, 440, { fit: 'contain', background: '#0000' }).extend({ top: 20, bottom: 20, left: 20, right: 20, background: '#0000' })
     .webp({ quality: 88 }).toFile(join(out, id + '.webp'));
   // Scrambled: with the same middle and scale, or smaller if a block would be cut off.
-  await b.evaluate(`document.querySelector('#scramble-sim').click()`);
-  await b.until(`document.querySelector('.setup') && !document.querySelector('.setup').hidden`);
+  if (LONG[id]) {
+    await b.evaluate(`document.querySelector('#challenge').click()`);
+    await b.until(`!document.querySelector('.challenge').hidden && !document.querySelector('.setup').hidden`, 60000);
+    const before = await b.evaluate(`document.querySelector('.setup').textContent`);
+    await b.evaluate(`document.querySelector('[data-turns="${LONG[id]}"]').click()`);
+    await b.until(`!document.querySelector('.setup').hidden && document.querySelector('.setup').textContent !== ${JSON.stringify(before)}`, 60000);
+  } else {
+    await b.evaluate(`document.querySelector('#scramble-sim').click()`);
+    await b.until(`document.querySelector('.setup') && !document.querySelector('.setup').hidden`);
+  }
   const after = await sharp(Buffer.from(await still(b, id, solved), 'base64')).trim().toBuffer({ resolveWithObject: true });
   const middle = { x: info.width / 2 - info.trimOffsetLeft, y: info.height / 2 - info.trimOffsetTop };
   const left = -after.info.trimOffsetLeft - middle.x, top = -after.info.trimOffsetTop - middle.y, { width, height } = after.info;

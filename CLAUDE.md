@@ -136,7 +136,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - The group `other` is called Square cubes and comes before the rectangular ones. Its id stays, as addresses use it. TriQuad and Melinda's 2x2x2x2 were removed at the user's wish: do not add them back unasked.
 - Every simulator can fill the screen (`src/ui/fullscreen.ts`), with a few small buttons (see 2026-12-21); where the browser has no full screen for pages, it fills the window.
 - Phones (up to 40rem wide), the user's wish: small names and tight pictures, and the groups as a column on the left, always there on the main page, behind a menu button on a cube's page.
-- Under the pointer a puzzle's picture is a scrambled one, also in the strip below a cube (`src/ui/pictures.ts`), the user's wish. Loaded when the pointer comes to its list; not on devices without hover.
+- Under the pointer a puzzle's picture is a scrambled one, also in the strip below a cube (`src/ui/pictures.ts`), the user's wish. Loaded when the pointer comes to its list; not on devices without hover. Square-1 and Gear Cube get a longer one there (the user's wish, 2026-12-23): a challenge of 50 turns (`LONG` in `make-pictures.mjs`), as their usual scramble left them almost unmixed.
 - The group tabs are small plain text, all in sight: beside the title from 80rem, below it on narrower windows, in two rows up to 61rem. The user found boxes that ran off the edge too crowded.
 - Turns are shown at 4x the library's speed, without a choice, by the user's wish: do not add the speed box back unasked.
 - 78 puzzles in 9 groups. Real scrambles where cubing.js makes them, otherwise random turns, labelled so. It can draw 18
