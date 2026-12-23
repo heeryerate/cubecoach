@@ -299,8 +299,12 @@ try {
     await b.until(`${$('.simulator .message')}.textContent.startsWith('Link copied')`);
     const shared = new URL(await b.evaluate('window.copied'));
     const query = new URLSearchParams(shared.hash.split('?')[1]);
-    assert.ok(shared.hash.startsWith(`#/collection/${id}?`), shared.hash);
-    assert.deepEqual([query.get('s').replace(/\s+/g, ' '), query.get('n')], [two.replace(/\s+/g, ' '), '2'], id);
+    assert.ok(shared.hash.startsWith(`#/c/${id}?`), shared.hash);
+    assert.equal(query.get('n'), '2', id);
+    assert.match(query.get('m'), /^A[A-Za-z0-9_-]+$/, `${id}: every step by number, none spelled out`);
+    // The link opens the same challenge.
+    await b.evaluate(`location.hash = ${JSON.stringify(shared.hash)}`);
+    await b.until(`!${$('#solve')}.disabled && ${$('.setup')}.textContent.replace(/\\s+/g, ' ') === ${JSON.stringify(`Random turns: ${two}`.replace(/\s+/g, ' '))} && ${$('[data-turns="2"]')}.getAttribute('aria-pressed') === 'true'`, 60000);
     await click('#challenge');
     assert.equal(await b.evaluate(`${$('.challenge')}.hidden`), true, id);
     // A scramble of the right kind: the notation and length must fit this puzzle only.
@@ -680,8 +684,10 @@ try {
   await b.evaluate(`navigator.clipboard.writeText = async (x) => { window.copied = x; }`);
   await click('#share');
   await b.until(`${$('.simulator .message')}.textContent.startsWith('Link copied')`);
-  const partway = new URLSearchParams(new URL(await b.evaluate('window.copied')).hash.split('?')[1]);
-  assert.deepEqual([partway.get('s'), partway.get('n')], ["R U U'", null], 'the state now');
+  const partwayLink = new URL(await b.evaluate('window.copied'));
+  const partway = new URLSearchParams(partwayLink.hash.split('?')[1]);
+  assert.equal(partway.get('n'), null, 'the state now, not a challenge');
+  assert.ok(partwayLink.href.length - partwayLink.origin.length - partwayLink.pathname.length < 20, partwayLink.hash);
   await click('#next');
   await click('#scramble-sim');
   await b.until(`${sharedReady} && ${$('.setup')}.textContent !== 'Random turns: R U'`);
@@ -708,8 +714,13 @@ try {
   await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
   // A link to a state partway: a plain shared scramble, not a challenge.
   const counted = await progress();
-  await openLink('collection/333', `s=${encodeURIComponent("R U U'")}`, sharedReady);
+  await openLink(partwayLink.hash.slice(2).split('?')[0], partwayLink.hash.split('?')[1], sharedReady);
   assert.equal(await b.evaluate(`${$('#challenge')}.checked`), false);
+  assert.equal(await text('.setup'), 'Shared scramble: R', 'U U\' cancelled');
+  await make('U'); await make("U'"); await make("R'");
+  assert.deepEqual(await progress(), counted, 'solving it counts for nothing');
+  // An older link, with the scramble written out, still opens.
+  await openLink('collection/333', `s=${encodeURIComponent("R U U'")}`, sharedReady);
   assert.equal(await text('.setup'), "Shared scramble: R U U'");
   await make('U'); await make("R'");
   assert.deepEqual(await progress(), counted, 'solving it counts for nothing');
@@ -724,7 +735,7 @@ try {
   await b.evaluate(`Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })`);
   await click('#share');
   assert.equal(await b.evaluate(`${$('.share-field')}.hidden`), false);
-  assert.match(await b.evaluate(`${$('.share-field')}.value`), /#\/collection\/3x4x5\?s=R2\+2U2&shape=keep$/);
+  assert.match(await b.evaluate(`${$('.share-field')}.value`), /#\/c\/3x4x5\?m=A[A-Za-z0-9_-]+&shape=keep$/);
   await b.send('Page.reload');
   await b.until(`(${on('collection/3x4x5')}) && ${sharedReady} && ${$('#break-shape')}.checked === false`, 60000);
   await go('collection/333', $('.view.turnable'));

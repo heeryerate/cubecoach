@@ -30,20 +30,21 @@ function nearby(type: PuzzleType): HTMLElement {
     list);
 }
 
-/** The address that opens this puzzle with this scramble. `turns`: it is a challenge of that many turns. */
-export function shareLink(type: PuzzleType, scramble: string, turns?: number): string {
-  const query = new URLSearchParams({ s: scramble });
+/** The address that opens this puzzle with this scramble, as a code (`code.ts`). `turns`: it is a challenge of that many turns.
+ * `#/c/` is short for `#/collection/`. */
+export function shareLink(type: PuzzleType, code: string, turns?: number): string {
+  const query = new URLSearchParams({ m: code });
   if (turns !== undefined) query.set('n', String(turns));
   if (type.keepsShape) query.set('shape', 'keep');
   const id = type.keepsShape ? type.id.slice(0, -KEEPING.length) : type.id; // the page of the twin
-  return `${location.href.split('#')[0]}#/collection/${id}?${query}`;
+  return `${location.href.split('#')[0]}#/c/${id}?${query}`;
 }
 
-/** A shared scramble in the address, if there is one. */
+/** A shared scramble in the address, if there is one: a code, or in older links the scramble itself. */
 export function sharedIn(query: URLSearchParams): Shared | undefined {
-  const scramble = query.get('s')?.trim(), n = Number(query.get('n'));
-  if (!scramble) return undefined;
-  return { scramble, turns: CHALLENGE_TURNS.includes(n) ? n : undefined };
+  const code = query.get('m')?.trim(), scramble = query.get('s')?.trim(), n = Number(query.get('n'));
+  if (!code && !scramble) return undefined;
+  return { ...(code ? { code } : { scramble }), turns: CHALLENGE_TURNS.includes(n) ? n : undefined };
 }
 
 /** The simulator, and below it the way to the other puzzles. The timer has a page of its own. */
@@ -71,7 +72,7 @@ export function cubePage(id: string, store: Store, signal: AbortSignal, query = 
 
   function start(): void {
     const now = may.checked || !type!.changesShape ? type! : keepingShape(type!);
-    const sim = simulator(now, leave.signal, { extra: type!.changesShape ? offer : undefined, store, shared, link: (scramble, turns) => shareLink(now, scramble, turns) });
+    const sim = simulator(now, leave.signal, { extra: type!.changesShape ? offer : undefined, store, shared, link: (code, turns) => shareLink(now, code, turns) });
     cube.replaceChildren(sim.el);
   }
   start();

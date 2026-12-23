@@ -9,6 +9,7 @@ import { gearSolid } from '../sim/gear';
 import { mirrorSolid } from '../sim/mirror';
 import { rediSolid } from '../sim/redi';
 import { applied, backTo, fresh, goTo, invert, mark, steps, turn, withSolution, type Session } from '../sim/session';
+import { decodeSteps, dropReverses, encodeSteps, stepList } from '../sim/code';
 import { isSolved, solve, type Solver } from '../sim/solve';
 import { canTurnSlab, slabSolid } from '../sim/slabs';
 import { canSlice, square1Solid } from '../sim/square1';
@@ -129,8 +130,8 @@ export async function makePlayer(puzzle: PuzzleType, view: HTMLElement, signal: 
 }
 
 export interface Simulator { el: HTMLElement }
-/** A scramble from a shared link. `turns`: a challenge of that many turns. */
-export interface Shared { scramble: string; turns?: number }
+/** A scramble from a shared link, as a code (`code.ts`) or, in older links, as text. `turns`: a challenge of that many turns. */
+export interface Shared { code?: string; scramble?: string; turns?: number }
 
 export interface SimulatorOptions {
   /** Asked for one more control when the others appear. */
@@ -139,8 +140,8 @@ export interface SimulatorOptions {
   store?: Store;
   /** Where to start. */
   shared?: Shared;
-  /** The address that opens this puzzle with a scramble. Without it there is nothing to share. */
-  link?: (scramble: string, turns?: number) => string;
+  /** The address that opens this puzzle with a scramble, given as a code. Without it there is nothing to share. */
+  link?: (code: string, turns?: number) => string;
 }
 
 /** A puzzle to turn, step through and solve, and a challenge. `signal` ends it when the user leaves the page. */
@@ -164,6 +165,12 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     const [player, kpuzzle] = made;
 
     const turns: Turns = turnsOf(puzzle, kpuzzle), half = halfTurns(turns, kpuzzle);
+    /** The steps a shared link names by number (`code.ts`). */
+    const stepsHere = (() => {
+      let list: string[] | undefined;
+      const { moves, derivedMoves } = kpuzzle.definition;
+      return () => list ??= stepList([...Object.keys(moves), ...Object.keys(derivedMoves ?? {})], puzzle.id);
+    })();
     let s: Session = fresh([], half);
     let busy = false, playing = false, reverse = false;
     let job = 0; // a newer action makes an older answer or animation end irrelevant
@@ -367,7 +374,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     const shareField = h('input', { type: 'text', class: 'share-field', readonly: true, hidden: true, 'aria-label': t('shareHere') });
     const shareButton = withIcon(button(t('share'), () => {
       const untouched = challenge && challenge.of === s.scramble && s.pos === 0;
-      const url = link!(applied(s).join(' '), untouched ? challenge!.turns : undefined);
+      const url = link!(encodeSteps(stepsHere(), dropReverses(applied(s), half)), untouched ? challenge!.turns : undefined);
       const fallback = () => { say(t('shareHere')); shareField.value = url; shareField.hidden = false; shareField.select(); };
       if (!navigator.clipboard?.writeText) { fallback(); return; }
       navigator.clipboard.writeText(url).then(() => say(t('shareCopied')), fallback);
@@ -458,8 +465,9 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     });
     draw();
     if (shared) void openShared(shared);
-    async function openShared({ scramble, turns }: Shared): Promise<void> {
+    async function openShared({ code, scramble: text, turns }: Shared): Promise<void> {
       const mine = job;
+      const scramble = code !== undefined ? decodeSteps(stepsHere(), code)?.join(' ') ?? '' : text ?? '';
       const ok = await fits(puzzle, scramble).catch(() => false);
       if (mine !== job || signal.aborted) return; // the user was quicker
       if (!ok) { say(t('shareBad')); return; }

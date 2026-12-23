@@ -37,14 +37,14 @@ describe('shared scrambles', () => {
     expect(await fits(puzzleById('3x4x5')!, 'R')).toBe(true);
   });
   it('travel in a link, with the number of turns and the mode of a box', () => {
-    const scramble = "(1, 0) / (-3, 3) / R++ D-- U'";
+    const code = 'AbC-_';
     const query = (url: string) => new URLSearchParams(url.split('?')[1]);
-    const plain = shareLink(puzzleById('square1')!, scramble);
-    expect(plain).toMatch(/#\/collection\/square1\?/);
-    expect(sharedIn(query(plain))).toEqual({ scramble, turns: undefined });
-    expect(sharedIn(query(shareLink(puzzleById('333')!, 'R U', 2)))).toEqual({ scramble: 'R U', turns: 2 });
-    const kept = shareLink(puzzleById('3x4x5-box')!, 'R2');
-    expect(kept).toMatch(/#\/collection\/3x4x5\?/);
+    const plain = shareLink(puzzleById('square1')!, code);
+    expect(plain).toMatch(/#\/c\/square1\?m=AbC-_$/);
+    expect(sharedIn(query(plain))).toEqual({ code, turns: undefined });
+    expect(sharedIn(query(shareLink(puzzleById('333')!, 'AB', 2)))).toEqual({ code: 'AB', turns: 2 });
+    const kept = shareLink(puzzleById('3x4x5-box')!, 'AB');
+    expect(kept).toMatch(/#\/c\/3x4x5\?/);
     expect(query(kept).get('shape')).toBe('keep');
     expect(sharedIn(new URLSearchParams('n=5'))).toBeUndefined();
     expect(sharedIn(new URLSearchParams('s=R&n=99'))).toEqual({ scramble: 'R', turns: undefined });

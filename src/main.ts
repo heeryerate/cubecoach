@@ -17,7 +17,7 @@ function page(section: string, slug: string | undefined, query: URLSearchParams)
   // #/notes was a page of its own once.
   if (!slug) return ['', 'collection', 'notes'].includes(section) ? homePage(store, leave.signal) : undefined;
   if (section === 'group') return (GROUPS as readonly string[]).includes(slug) ? homePage(store, leave.signal) : undefined;
-  if (section === 'collection') return cubePage(slug, store, leave.signal, query);
+  if (section === 'collection' || section === 'c') return cubePage(slug, store, leave.signal, query); // c: short, in shared links
   return undefined;
 }
 
@@ -38,7 +38,7 @@ function render(): void {
   app.replaceChildren(
     h('header', { class: main.classList.contains('home') ? 'at-home' : undefined }, h('div', { class: 'top' },
       h('div', { class: 'title' }, h('a', { class: 'name', href: '#/' }, 'Cube', h('span', {}, 'Coach')), timer),
-      ...tabs(main, section === 'collection' && slug ? puzzleById(slug)?.group : undefined, leave.signal))),
+      ...tabs(main, (section === 'collection' || section === 'c') && slug ? puzzleById(slug)?.group : undefined, leave.signal))),
     main);
   const heading = slug && section !== 'group' && main.querySelector('h1')?.textContent;
   document.title = heading ? `${heading} · CubeCoach` : 'CubeCoach';

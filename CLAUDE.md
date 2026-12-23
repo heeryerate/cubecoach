@@ -24,6 +24,9 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   Since 2026-12-22 (the user's wish) the link shares the state now: the scramble and the moves up to the current step, folded into one scramble
   (the user's choice; the receiver cannot undo them one by one). A challenge is shared with `&n=` only before its first move; after that,
   in challenge mode too, it opens as a plain shared scramble that counts for nothing (the user's choice).
+  Short links (the user's wish, same day): `#/c/<id>?m=<code>`, the steps as numbers in URL-safe base 64, encoded and decoded in the app
+  (`src/sim/code.ts`): one character a step for the library's own moves, two or three for others (wide turns, Square-1 pairs), anything else
+  spelled out; a step that the next undoes is dropped first. `#/c/` is short for `#/collection/`. Older links with `?s=` still open.
 - The timer page can show the puzzle as the scramble leaves it (a later todo item, same day): front and back side by side, as in the simulator,
   turned around by dragging but locked, so no layer turns (`src/ui/scrambled.ts`). Behind the checkbox "Show scrambled puzzle", **off at first**
   (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.
@@ -194,4 +197,6 @@ Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
   (`looksLike`), or the search for ways to hold it never ends.
 - `cubing` asks for Node 22, but only runs in the browser here. Its install warning on Node 20 is expected.
 - Do not change `backView` of a player that is running: it sometimes shows no new position afterwards. So `make-pictures.mjs` keeps both views and takes the front half.
+- Shared links name steps by their place in `stepList` (`code.ts`), built from the library's move names. Never reorder it, and a `cubing`
+  upgrade that renames moves breaks old links: change the format character then, and keep decoding the old one.
 - All hobbyplate apps share one `localStorage`: keep the `cubecoach:` prefix on every key.
