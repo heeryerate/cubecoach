@@ -362,10 +362,12 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     }
     if (store) addEventListener('storage', () => { readProgress(); drawChallenge(); }, { signal }); // another tab
 
-    // ---- sharing: a link that opens this puzzle with this scramble
+    // ---- sharing: a link that opens this puzzle as it is now, the moves so far folded into its scramble (the user's choice).
+    // A challenge not yet begun is shared as that challenge; after a move it is a plain scrambled state.
     const shareField = h('input', { type: 'text', class: 'share-field', readonly: true, hidden: true, 'aria-label': t('shareHere') });
     const shareButton = withIcon(button(t('share'), () => {
-      const url = link!(s.scramble.join(' '), challenge?.turns);
+      const untouched = challenge && challenge.of === s.scramble && s.pos === 0;
+      const url = link!(applied(s).join(' '), untouched ? challenge!.turns : undefined);
       const fallback = () => { say(t('shareHere')); shareField.value = url; shareField.hidden = false; shareField.select(); };
       if (!navigator.clipboard?.writeText) { fallback(); return; }
       navigator.clipboard.writeText(url).then(() => say(t('shareCopied')), fallback);
@@ -408,7 +410,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       label(solveButton, t(({ pause: 'simPause', play: 'simPlay', solve: 'simSolve', none: 'simSolve' } as const)[mode]), mode === 'pause' ? 'pause' : mode === 'play' ? 'play' : 'solve');
       solveButton.disabled = busy || mode === 'none';
       scrambleButton.disabled = busy;
-      shareButton.disabled = busy || s.scramble.length === 0;
+      shareButton.disabled = busy || applied(s).length === 0;
       checkSolved();
       drawChallenge();
       drawMarks();

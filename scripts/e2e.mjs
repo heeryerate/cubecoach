@@ -675,6 +675,14 @@ try {
   assert.equal(await text('.setup'), 'Random turns: R U', 'Reset stops the next scramble');
   await click('#prev'); await click('#next'); // undo and redo
   assert.deepEqual(await progress(), { 333: { 2: 1 } });
+  // Copy link shares the state now, the moves folded in, and after a move no longer as a challenge.
+  await click('#prev');
+  await b.evaluate(`navigator.clipboard.writeText = async (x) => { window.copied = x; }`);
+  await click('#share');
+  await b.until(`${$('.simulator .message')}.textContent.startsWith('Link copied')`);
+  const partway = new URLSearchParams(new URL(await b.evaluate('window.copied')).hash.split('?')[1]);
+  assert.deepEqual([partway.get('s'), partway.get('n')], ["R U U'", null], 'the state now');
+  await click('#next');
   await click('#scramble-sim');
   await b.until(`${sharedReady} && ${$('.setup')}.textContent !== 'Random turns: R U'`);
   assert.equal((await text('.setup')).split(' ').length, 4, 'two turns again');
@@ -698,6 +706,13 @@ try {
   assert.ok(await b.evaluate(`(() => { const m = ${$('.simulator .message')}, r = m.getBoundingClientRect(); return m.classList.contains('win') && m.textContent === '2 turns done! Next: 3.' && r.height > 0 && r.bottom <= innerHeight; })()`), 'highlighted in full screen');
   await b.until(`${sharedReady} && ${$('[data-turns="3"]')}.getAttribute('aria-pressed') === 'true' && ${$('.setup')}.textContent !== 'Random turns: R U'`, 15000);
   await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
+  // A link to a state partway: a plain shared scramble, not a challenge.
+  const counted = await progress();
+  await openLink('collection/333', `s=${encodeURIComponent("R U U'")}`, sharedReady);
+  assert.equal(await b.evaluate(`${$('#challenge')}.checked`), false);
+  assert.equal(await text('.setup'), "Shared scramble: R U U'");
+  await make('U'); await make("R'");
+  assert.deepEqual(await progress(), counted, 'solving it counts for nothing');
   // Links that do not fit, a box that keeps its shape, and no clipboard.
   await openLink('collection/333', 's=R%20Q', `${$('.simulator .message')}.textContent !== ''`);
   assert.equal(await message(), "Link's scramble doesn't fit this puzzle.");

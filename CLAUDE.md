@@ -21,6 +21,9 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - Sharing a scramble: "Copy link" gives `#/collection/<id>?s=<scramble>`, with `&n=<N>` for a challenge and `&shape=keep` for a box keeping
   its shape (for that visit only, not saved). Opening it is the import; nothing is stored on a server. A scramble that does not fit the puzzle is
   refused (`fits`). This is not the export/import of times the user rejected below: that stays out.
+  Since 2026-12-22 (the user's wish) the link shares the state now: the scramble and the moves up to the current step, folded into one scramble
+  (the user's choice; the receiver cannot undo them one by one). A challenge is shared with `&n=` only before its first move; after that,
+  in challenge mode too, it opens as a plain shared scramble that counts for nothing (the user's choice).
 - The timer page can show the puzzle as the scramble leaves it (a later todo item, same day): front and back side by side, as in the simulator,
   turned around by dragging but locked, so no layer turns (`src/ui/scrambled.ts`). Behind the checkbox "Show scrambled puzzle", **off at first**
   (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.
