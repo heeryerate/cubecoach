@@ -334,7 +334,9 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     const button = (label: string, f: () => void, props: Record<string, string> = {}) =>
       h('button', { type: 'button', onclick: act(f), ...props }, label);
     const message = h('p', { class: 'message', role: 'status' });
-    const say = (text: string) => { message.textContent = text; message.classList.remove('win'); };
+    /** The bookmark last removed, while the message offers to bring it back. */
+    let removed: { i: number; m: Mark & { name?: string } } | undefined;
+    const say = (text: string) => { removed = undefined; message.textContent = text; message.classList.remove('win'); };
     const shown = (step: string) => (reverse ? invert(step, half) : step);
 
     const turnButtons: [HTMLButtonElement, string][] = [];
@@ -432,9 +434,25 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     let marks: ((Mark & { name?: string }) | undefined)[] = Array(MARKS).fill(undefined);
     const clearMarks = () => { marks = Array(MARKS).fill(undefined); };
     const bookmarkButton = withIcon(button(t('bookmark'), () => { const free = marks.indexOf(undefined); if (free >= 0) marks[free] = markOf(s); }, { id: 'bookmark' }), 'bookmark');
+    const undoRemove = h('button', { type: 'button', class: 'undo-remove', onclick: () => {
+      const r = removed;
+      act(() => {
+        if (!r) return;
+        const at = marks[r.i] ? marks.indexOf(undefined) : r.i;
+        if (at < 0) { say(t('bookmarkFull')); return; }
+        marks[at] = r.m;
+      })();
+    } }, t('undoRemove'));
     const markButtons = marks.map((_, i) => {
       const go = button(String(i + 1), () => { const m = marks[i]; if (m) { s = backToMark(s, m); picture(applied(s)); } }, { 'data-bookmark': String(i + 1) });
-      const remove = button('×', () => { marks[i] = undefined; }, { class: 'unmark', 'aria-label': t('bookmarkRemove', { n: i + 1 }), title: t('bookmarkRemove', { n: i + 1 }) });
+      const remove = button('×', () => {
+        const m = marks[i];
+        marks[i] = undefined;
+        if (!m) return;
+        say(t('bookmarkRemoved', { n: i + 1 })); // a slip can be undone (the user's wish)
+        message.append(' ', undoRemove);
+        removed = { i, m };
+      }, { class: 'unmark', 'aria-label': t('bookmarkRemove', { n: i + 1 }), title: t('bookmarkRemove', { n: i + 1 }) });
       return { go, el: h('span', { class: 'mark', hidden: true }, go, remove) };
     });
     function drawMarks(): void {

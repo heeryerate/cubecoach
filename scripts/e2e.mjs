@@ -841,6 +841,14 @@ try {
     assert.equal(await b.evaluate(`${$('[data-bookmark="2"]')}.title`), 'Bookmark 2: step 5');
     await click('[data-bookmark="2"] + .unmark');
     assert.deepEqual([await marked(), await current(), await can()], ['1 3', '1', false], 'removed, and the numbers stay; here is already 1');
+    // A slip can be undone from the message, until the next action.
+    const title2 = await b.evaluate(`${$('[data-bookmark="2"]')}.title`);
+    assert.equal(await message(), 'Bookmark 2 removed. Undo');
+    await click('.undo-remove');
+    assert.deepEqual([await marked(), await message(), await b.evaluate(`${$('[data-bookmark="2"]')}.title`)], ['1 2 3', '', title2], 'Undo brings it back, at its number');
+    await click('[data-bookmark="2"] + .unmark');
+    await click('#prev'); await still(); await click('#next'); await still();
+    assert.equal(await b.evaluate(`!!${$('.undo-remove')}?.isConnected && ${$('.simulator .message')}.contains(${$('.undo-remove')})`), false, 'gone after the next action');
     await click('#prev'); await still();
     assert.equal(await can(), true);
     await click('#bookmark');
@@ -1247,6 +1255,10 @@ try {
     const bars = await b.evaluate(`[...document.querySelectorAll('.simulator .bar')].map((bar) => { const tallest = Math.max(...[...bar.children].map((e) => e.getBoundingClientRect().height)); return bar.getBoundingClientRect().height <= tallest + 2; })`);
     assert.deepEqual(bars, [true, true], `${width}: each row of buttons in one line`);
     await noSideScroll(`a cube page at ${width}`);
+    // Three rows of steps at most, then the list scrolls.
+    await b.evaluate(`(() => { for (let i = 0; i < 30; i++) ${$('#moves')}.append(${$('#moves li')}.cloneNode(true)); })()`);
+    assert.ok(await b.evaluate(`(() => { const l = ${$('#moves')}; return l.clientHeight <= 6.6 * 16 && l.scrollHeight > l.clientHeight; })()`), `${width}: three rows of steps, then a scroll`);
+    await b.evaluate(`[...document.querySelectorAll('#moves li')].slice(-30).forEach((x) => x.remove())`);
     assert.ok(await b.evaluate(`['#prev', '#next', '#reset', '#share', '#bookmark'].every((s) => { const e = document.querySelector(s); return e.querySelector('.icon').getBoundingClientRect().width > 0 && e.querySelector('.label').offsetParent === null && e.getAttribute('aria-label') && e.title; })`), 'icons, named');
     assert.deepEqual(await b.evaluate(`[${$('#count')}.textContent, ${$('.count-short')}.textContent, ${$('#count')}.offsetParent === null, ${$('.count-short')}.offsetParent !== null]`), ['Step 3 of 3', '3/3', true, true]);
     assert.equal(await b.evaluate(`!!${$('.drag-hint')}`), false, 'no hint');
@@ -1268,6 +1280,10 @@ try {
       if (width === 390) await shot('phone-full-bookmarks');
       await click('[data-bookmark="2"] + .unmark');
       assert.equal(await b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark).join(' ')`), '1 3', 'a bookmark removed in full screen');
+      assert.ok(await b.evaluate(`(() => { const r = ${$('.undo-remove')}.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`), 'Undo on the screen in full screen');
+      await click('.undo-remove');
+      assert.equal(await b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark).join(' ')`), '1 2 3', 'and back');
+      await click('[data-bookmark="2"] + .unmark');
       await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
     }
   }

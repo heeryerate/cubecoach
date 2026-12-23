@@ -54,8 +54,10 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   current moves keeps the later ones as redo; otherwise its own moves become the list (`mark`, `backTo` in `session.ts`). A bookmark holds its scramble too (`Mark` in `session.ts`), so it can be O.
   A new scramble, Rescramble or Reset to an empty puzzle clears them, a shared link replaces them with its states; a challenge's Reset, and
   Reset after a link was opened, keep them. The step list is grouped by the bookmarks that lie on it (the user's wish, 2026-12-23):
-  from the start to the first, from it to the next, in two tints by turns with a gap between (`data-group`, `.group-start`); steps after the last in no group. Not kept on a reload. In full screen they
+  from the start to the first, from it to the next, in two tints by turns with a gap between (`data-group`, `.group-start`); steps after the last in no group.
+  A bookmark removed by slip can come back (the user's wish, 2026-12-23): the message says "Bookmark 2 removed." with an Undo button, until the next action. Not kept on a reload. In full screen they
   stay, small, without their ×.
+- On a phone the step list shows three rows at most, then scrolls (the user's wish, 2026-12-23).
 - On a phone (later the same day) a cube page has two rows of buttons, the user's choice: Scramble, Solve, Reset, Share link, Challenge; then
   undo, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Share link,
   Previous, Next and Bookmark show as icons there (`withIcon`, named on hover and for screen readers). In full screen on a phone undo and

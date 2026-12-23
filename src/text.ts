@@ -74,6 +74,8 @@ const TEXT = {
   bookmarkName: 'Bookmark {n}: step {k}',
   bookmarkState: 'Bookmark {n}: {name}',
   bookmarkRemove: 'Remove bookmark {n}',
+  bookmarkRemoved: 'Bookmark {n} removed.',
+  undoRemove: 'Undo',
   bookmarkFull: 'Three bookmarks: remove one to set another',
   simPlay: 'Play',
   simPause: 'Pause',
