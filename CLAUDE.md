@@ -27,6 +27,11 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   Short links (the user's wish, same day): `#/c/<id>?m=<code>`, the steps as numbers in URL-safe base 64, encoded and decoded in the app
   (`src/sim/code.ts`): one character a step for the library's own moves, two or three for others (wide turns, Square-1 pairs), anything else
   spelled out; a step that the next undoes is dropped first. `#/c/` is short for `#/collection/`. Older links with `?s=` still open.
+- A link holds the last two states (the user's wish, 2026-12-22): `m` is the earlier one from the solved puzzle O, `p` the steps on to the one
+  shared, so the receiver sees what the sender did. The earlier state is whichever came last, the state a link was opened at or the
+  one last shared (the user's choice); O on a fresh scramble; sharing twice from the same position gives the same pair. Opening one shows the
+  shared state with the steps between in the list, and two buttons, "Link's states: S1 S2" (O and S1 when the earlier one is O), go back to
+  either at any time; Reset still goes to O. An untouched challenge still shares just its scramble with `n`.
 - The timer page can show the puzzle as the scramble leaves it (a later todo item, same day): front and back side by side, as in the simulator,
   turned around by dragging but locked, so no layer turns (`src/ui/scrambled.ts`). Behind the checkbox "Show scrambled puzzle", **off at first**
   (the user's choice), remembered in `settings().showScrambled`. It follows each new scramble; while the clock runs the pad covers it.

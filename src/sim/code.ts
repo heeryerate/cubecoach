@@ -15,14 +15,15 @@ const ENDINGS = ['', "'", '2', "2'", '++', '--'];
 const END = '.', ESCAPE = '*';
 
 /**
- * Every step a puzzle may have, in a fixed order. `names`: the library's move names. First the library's own moves, which the
- * simulator makes, so they take one character; then steps the scrambles write in other ways (wide turns `3Rw`, Pyraminx `U`,
+ * Every step a puzzle may have, in a fixed order. `first`: the simulator's main turns, which come first and so take one
+ * character; `names`: the library's move names. Then steps the scrambles write in other ways (wide turns `3Rw`, Pyraminx `U`,
  * Clock `UR3+`, Square-1 pairs, rotations).
  */
-export function stepList(names: readonly string[], puzzleId: string): string[] {
+export function stepList(first: readonly string[], names: readonly string[], puzzleId: string): string[] {
   const own = new Set<string>();
-  for (const name of names) for (const end of ENDINGS) own.add(name + end);
+  for (const name of first) for (const end of ENDINGS) own.add(name + end);
   const more = new Set<string>();
+  for (const name of names) for (const end of ENDINGS) more.add(name + end);
   const families = new Set(['x', 'y', 'z']);
   for (const name of names) {
     const bare = name.replace(/^\d+/, '').replace(/w$/, '');
@@ -37,7 +38,8 @@ export function stepList(names: readonly string[], puzzleId: string): string[] {
   if (puzzleId === 'clock') for (const f of families) for (let k = 0; k <= 6; k++) { more.add(`${f}${k}+`); more.add(`${f}${k}-`); }
   if (puzzleId === 'square1') {
     more.add('/');
-    for (let a = -5; a <= 6; a++) for (let b = -5; b <= 6; b++) more.add(`(${a}, ${b})`);
+    for (let a = -11; a <= 11; a++) for (let b = -11; b <= 11; b++) more.add(`(${a}, ${b})`);
+    for (let k = 3; k <= 11; k++) { more.add(`E${k}`); more.add(`E${k}'`); } // the middle layer, as a drag writes it
   }
   return [...[...own].sort(), ...[...more].filter((s) => !own.has(s)).sort()];
 }
@@ -100,4 +102,11 @@ export function dropReverses(steps: readonly string[], half?: ReadonlySet<string
     else out.push(step);
   }
   return out;
+}
+
+/** The steps from one state to another, both given as steps from the solved puzzle: undo where they part, then on to the second. */
+export function pathBetween(a: readonly string[], b: readonly string[], half?: ReadonlySet<string>): string[] {
+  let k = 0;
+  while (k < a.length && k < b.length && a[k] === b[k]) k++;
+  return dropReverses([...a.slice(k).reverse().map((m) => invert(m, half)), ...b.slice(k)], half);
 }

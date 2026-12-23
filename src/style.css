@@ -269,6 +269,8 @@ button:disabled { opacity: .4; cursor: default; }
 @keyframes win { from { transform: scale(.92); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .simulator .message.win { animation: none; } }
 .setup { font-family: var(--mono); font-size: .82rem; color: var(--soft); overflow-wrap: break-word; }
+.pair { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--soft); }
+.pair .to-state { padding: .2rem .65rem; font-family: var(--mono); }
 .moves { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem; max-height: 11rem; overflow-y: auto; }
 .moves button { font-family: var(--mono); font-size: .9rem; font-weight: 500; padding: .2rem .55rem; min-height: 2rem; border-radius: 8px; }
 .moves .later { color: var(--soft); background: none; border-color: var(--line); }

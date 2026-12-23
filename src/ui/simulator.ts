@@ -9,7 +9,7 @@ import { gearSolid } from '../sim/gear';
 import { mirrorSolid } from '../sim/mirror';
 import { rediSolid } from '../sim/redi';
 import { applied, backTo, fresh, goTo, invert, mark, steps, turn, withSolution, type Session } from '../sim/session';
-import { decodeSteps, dropReverses, encodeSteps, stepList } from '../sim/code';
+import { decodeSteps, dropReverses, encodeSteps, pathBetween, stepList } from '../sim/code';
 import { isSolved, solve, type Solver } from '../sim/solve';
 import { canTurnSlab, slabSolid } from '../sim/slabs';
 import { canSlice, square1Solid } from '../sim/square1';
@@ -130,8 +130,11 @@ export async function makePlayer(puzzle: PuzzleType, view: HTMLElement, signal: 
 }
 
 export interface Simulator { el: HTMLElement }
-/** A scramble from a shared link, as a code (`code.ts`) or, in older links, as text. `turns`: a challenge of that many turns. */
-export interface Shared { code?: string; scramble?: string; turns?: number }
+/**
+ * A scramble from a shared link, as a code (`code.ts`) or, in older links, as text. `turns`: a challenge of that many turns.
+ * `path`: the code of the steps from that state on to the one shared, so the link holds two states.
+ */
+export interface Shared { code?: string; scramble?: string; turns?: number; path?: string }
 
 export interface SimulatorOptions {
   /** Asked for one more control when the others appear. */
@@ -141,7 +144,7 @@ export interface SimulatorOptions {
   /** Where to start. */
   shared?: Shared;
   /** The address that opens this puzzle with a scramble, given as a code. Without it there is nothing to share. */
-  link?: (code: string, turns?: number) => string;
+  link?: (code: string, turns?: number, path?: string) => string;
 }
 
 /** A puzzle to turn, step through and solve, and a challenge. `signal` ends it when the user leaves the page. */
@@ -169,7 +172,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     const stepsHere = (() => {
       let list: string[] | undefined;
       const { moves, derivedMoves } = kpuzzle.definition;
-      return () => list ??= stepList([...Object.keys(moves), ...Object.keys(derivedMoves ?? {})], puzzle.id);
+      return () => list ??= stepList(turns.main, [...Object.values(turns).flat(), ...Object.keys(moves), ...Object.keys(derivedMoves ?? {})], puzzle.id);
     })();
     let s: Session = fresh([], half);
     let busy = false, playing = false, reverse = false;
@@ -242,6 +245,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         if (mine !== job || signal.aborted) return;
         s = fresh(steps(text), half); say(''); picture(applied(s));
         origin = puzzle.event ? 'official' : 'random';
+        forgetStates();
       } catch {
         if (mine !== job) return;
         say(t('simNoScramble'));
@@ -284,6 +288,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         s = fresh(steps(text), half); say(''); picture(applied(s));
         origin = 'random';
         challenge.of = s.scramble;
+        forgetStates();
       } catch {
         if (mine !== job) return;
         say(t('simNoScramble'));
@@ -369,12 +374,51 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     }
     if (store) addEventListener('storage', () => { readProgress(); drawChallenge(); }, { signal }); // another tab
 
+    // ---- the last two states marked, as steps from the solved puzzle: the state a link was opened at, or last shared at
+    let earlier: string[] = [], latest: string[] = [];
+    /** The link this session came from, if it holds two states: the first, and the steps on to the second. */
+    let pair: { from: string[]; path: string[] } | undefined;
+    function forgetStates(): void { earlier = []; latest = []; pair = undefined; }
+    const samePosition = (a: readonly string[], b: readonly string[]) =>
+      kpuzzle.defaultPattern().applyAlg(a.join(' ')).isIdentical(kpuzzle.defaultPattern().applyAlg(b.join(' ')));
+    /** Back to the first state of the link (0) or the one shared (the end), with the steps between in the list. */
+    const toState = (end: boolean) => () => {
+      if (!pair) return;
+      s = { ...fresh(pair.from, half), moves: pair.path, pos: end ? pair.path.length : 0 };
+      picture(applied(s));
+    };
+    const toEarlier = button('S1', toState(false), { class: 'to-state', 'data-state': 'earlier' });
+    const toLatest = button('S2', toState(true), { class: 'to-state', 'data-state': 'latest' });
+    const pairRow = h('p', { class: 'pair', hidden: true }, h('span', {}, t('sharedStates')), toEarlier, toLatest);
+    function drawPair(): void {
+      pairRow.hidden = !pair;
+      if (!pair) return;
+      // In the user's names: O is the solved puzzle, S1 and S2 the states after it.
+      const [first, second] = pair.from.length ? ['S1', 'S2'] : ['O', 'S1'];
+      const here = s.scramble === pair.from && s.moves === pair.path;
+      for (const [b, name, at] of [[toEarlier, first, 0], [toLatest, second, pair.path.length]] as const) {
+        b.textContent = name;
+        b.title = t(b === toEarlier ? 'toEarlier' : 'toLatest', { name });
+        b.setAttribute('aria-label', b.title);
+        b.setAttribute('aria-pressed', String(here && s.pos === at));
+        b.disabled = busy;
+      }
+    }
+
     // ---- sharing: a link that opens this puzzle as it is now, the moves so far folded into its scramble (the user's choice).
     // A challenge not yet begun is shared as that challenge; after a move it is a plain scrambled state.
     const shareField = h('input', { type: 'text', class: 'share-field', readonly: true, hidden: true, 'aria-label': t('shareHere') });
     const shareButton = withIcon(button(t('share'), () => {
       const untouched = challenge && challenge.of === s.scramble && s.pos === 0;
-      const url = link!(encodeSteps(stepsHere(), dropReverses(applied(s), half)), untouched ? challenge!.turns : undefined);
+      const code = (list: readonly string[]) => encodeSteps(stepsHere(), list);
+      let url: string;
+      if (untouched) url = link!(code(s.scramble), challenge!.turns);
+      else {
+        // The last two states (the user's wish): the one marked last, by a link opened or shared, and this one.
+        const now = dropReverses(applied(s), half);
+        if (!samePosition(now, latest)) { earlier = latest; latest = now; }
+        url = link!(code(earlier), undefined, code(pathBetween(earlier, latest, half)));
+      }
       const fallback = () => { say(t('shareHere')); shareField.value = url; shareField.hidden = false; shareField.select(); };
       if (!navigator.clipboard?.writeText) { fallback(); return; }
       navigator.clipboard.writeText(url).then(() => say(t('shareCopied')), fallback);
@@ -423,8 +467,10 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       drawMarks();
       count.textContent = s.moves.length ? t('simCount', { at: s.pos, of: s.moves.length }) : t('simNoMoves');
       countShort.textContent = `${s.pos}/${s.moves.length}`;
-      setup.hidden = s.scramble.length === 0;
-      setup.textContent = `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.join(' ')}`;
+      setup.hidden = s.scramble.length === 0 && !(pair && s.scramble === pair.from);
+      setup.textContent = pair && s.scramble === pair.from && pair.from.length === 0 ? t('simSharedSolved')
+        : `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.join(' ')}`;
+      drawPair();
       if (listed !== s.moves) {
         listed = s.moves;
         items = s.moves.map((m, i) => button(m, () => jump(i + 1)));
@@ -450,7 +496,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       challengeRow,
       h('div', { class: 'bar' }, group(t('groupSteps'), prev, next, count, countShort),
         group(t('groupBookmarks'), h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el)))),
-      message, shareField, setup, list);
+      message, shareField, setup, pairRow, list);
     addEventListener('keydown', (e) => {
       if (busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.target instanceof Element && e.target.closest('select, textarea, input:not([type=checkbox])')) return;
@@ -465,14 +511,26 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     });
     draw();
     if (shared) void openShared(shared);
-    async function openShared({ code, scramble: text, turns }: Shared): Promise<void> {
+    async function openShared({ code, scramble: text, turns, path }: Shared): Promise<void> {
       const mine = job;
-      const scramble = code !== undefined ? decodeSteps(stepsHere(), code)?.join(' ') ?? '' : text ?? '';
-      const ok = await fits(puzzle, scramble).catch(() => false);
+      const from = code !== undefined ? decodeSteps(stepsHere(), code) : steps(text ?? '');
+      const between = path !== undefined ? decodeSteps(stepsHere(), path) : [];
+      const all = [...from ?? [], ...between ?? []];
+      const ok = !!from && !!between && (path !== undefined && all.length === 0 || await fits(puzzle, all.join(' ')).catch(() => false));
       if (mine !== job || signal.aborted) return; // the user was quicker
       if (!ok) { say(t('shareBad')); return; }
-      if (turns !== undefined && store) { readProgress(); challenge = { turns, counted: false, helped: false }; }
-      s = fresh(steps(scramble), half); picture(applied(s));
+      if (turns !== undefined && path === undefined && store) { readProgress(); challenge = { turns, counted: false, helped: false }; }
+      if (path !== undefined) {
+        pair = { from: from!, path: between! };
+        s = { ...fresh(pair.from, half), moves: pair.path, pos: pair.path.length };
+        earlier = dropReverses(pair.from, half);
+      } else {
+        pair = undefined;
+        s = fresh(from!, half);
+        earlier = [];
+      }
+      latest = dropReverses(applied(s), half);
+      picture(applied(s));
       origin = turns !== undefined ? 'random' : 'shared';
       if (challenge) challenge.of = s.scramble;
       draw();

@@ -329,7 +329,7 @@ try {
     await b.until($('#solution-kind'), 30000);
     assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), computer.includes(id) ? 'computer' : 'retrace', id);
     await b.evaluate(`(() => { const s = document.querySelector('#solve'); if (s.getAttribute('aria-label') === 'Pause') s.click(); })()`); // Solve plays it: stop
-    if (['333', 'square1', 'redi-cube', 'void-cube', 'mirror-cube', 'mirror-4x4', 'gear-cube', 'cubic-3x3x9', 'megaminx', 'clock', 'starminx-combo', '1x1x3', '2x3x3', '3x4x5', '4x5x7'].includes(id)) { await settled(start); await shot('sim-' + id); }
+    if (['333', 'square1', 'redi-cube', 'void-cube', 'mirror-cube', 'mirror-4x4', 'gear-cube', 'cubic-3x3x9', 'megaminx', 'clock', 'starminx-combo', '1x1x3', '2x3x3', '3x4x5', '4x5x7'].includes(id)) { await settled(await b.evaluate(solvedNow) ? undefined : start); await shot('sim-' + id); } // a short solution may have played to the end
     const n = await b.evaluate(`document.querySelectorAll('#moves button').length`);
     if (n > 1) await b.evaluate(`[...document.querySelectorAll('#moves button')].at(-2).click()`); // jump near the end
     await click('#next'); await still();
@@ -687,7 +687,8 @@ try {
   const partwayLink = new URL(await b.evaluate('window.copied'));
   const partway = new URLSearchParams(partwayLink.hash.split('?')[1]);
   assert.equal(partway.get('n'), null, 'the state now, not a challenge');
-  assert.ok(partwayLink.href.length - partwayLink.origin.length - partwayLink.pathname.length < 20, partwayLink.hash);
+  assert.ok(partwayLink.hash.length < 24, partwayLink.hash);
+  assert.ok(partway.get('p'), 'two states: the one opened and this one');
   await click('#next');
   await click('#scramble-sim');
   await b.until(`${sharedReady} && ${$('.setup')}.textContent !== 'Random turns: R U'`);
@@ -716,12 +717,35 @@ try {
   const counted = await progress();
   await openLink(partwayLink.hash.slice(2).split('?')[0], partwayLink.hash.split('?')[1], sharedReady);
   assert.equal(await b.evaluate(`${$('#challenge')}.checked`), false);
-  assert.equal(await text('.setup'), 'Shared scramble: R', 'U U\' cancelled');
+  // It holds two states: S1, the link opened before (R U), and S2, where it was shared (R U U', so R), with the step between.
+  assert.equal(await text('.setup'), 'Shared scramble: R U');
+  const state = (which) => `${$(`[data-state="${which}"]`)}`;
+  assert.equal(await b.evaluate(`!${$('.pair')}.hidden && ${state('earlier')}.textContent === 'S1' && ${state('latest')}.textContent === 'S2' && ${state('latest')}.getAttribute('aria-pressed') === 'true'`), true);
+  assert.equal(await steps(), 'Step 1 of 1');
   await make('U'); await make("U'"); await make("R'");
   assert.deepEqual(await progress(), counted, 'solving it counts for nothing');
+  await click('[data-state="earlier"]');
+  assert.deepEqual([await steps(), await b.evaluate(`${state('earlier')}.getAttribute('aria-pressed')`)], ['Step 0 of 1', 'true'], 'back to S1');
+  await click('#reset');
+  assert.equal(await steps(), 'No moves yet', 'Reset: the solved puzzle');
+  await click('[data-state="latest"]');
+  assert.equal(await steps(), 'Step 1 of 1', 'back to S2, even after Reset');
+  // Shared again from S2: the same pair. From a state after it: S2 and that state.
+  await b.evaluate(`navigator.clipboard.writeText = async (x) => { window.copied = x; }`);
+  await click('#share');
+  await b.until(`window.copied`);
+  assert.equal(new URL(await b.evaluate('window.copied')).hash, partwayLink.hash, 'the same pair');
+  await make('U');
+  await b.evaluate('window.copied = undefined');
+  await click('#share');
+  await b.until(`window.copied`);
+  const onward = new URL(await b.evaluate('window.copied')).hash;
+  await openLink(onward.slice(2).split('?')[0], onward.split('?')[1], sharedReady);
+  assert.deepEqual([await text('.setup'), await steps(), await text('#moves')], ['Shared scramble: R', 'Step 1 of 1', 'U']);
   // An older link, with the scramble written out, still opens.
   await openLink('collection/333', `s=${encodeURIComponent("R U U'")}`, sharedReady);
   assert.equal(await text('.setup'), "Shared scramble: R U U'");
+  assert.equal(await b.evaluate(`${$('.pair')}.hidden`), true, 'one state: no buttons');
   await make('U'); await make("R'");
   assert.deepEqual(await progress(), counted, 'solving it counts for nothing');
   // Links that do not fit, a box that keeps its shape, and no clipboard.
@@ -735,7 +759,7 @@ try {
   await b.evaluate(`Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })`);
   await click('#share');
   assert.equal(await b.evaluate(`${$('.share-field')}.hidden`), false);
-  assert.match(await b.evaluate(`${$('.share-field')}.value`), /#\/c\/3x4x5\?m=A[A-Za-z0-9_-]+&shape=keep$/);
+  assert.match(await b.evaluate(`${$('.share-field')}.value`), /#\/c\/3x4x5\?m=A&p=A[A-Za-z0-9_-]+&shape=keep$/);
   await b.send('Page.reload');
   await b.until(`(${on('collection/3x4x5')}) && ${sharedReady} && ${$('#break-shape')}.checked === false`, 60000);
   await go('collection/333', $('.view.turnable'));

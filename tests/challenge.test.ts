@@ -43,6 +43,8 @@ describe('shared scrambles', () => {
     expect(plain).toMatch(/#\/c\/square1\?m=AbC-_$/);
     expect(sharedIn(query(plain))).toEqual({ code, turns: undefined });
     expect(sharedIn(query(shareLink(puzzleById('333')!, 'AB', 2)))).toEqual({ code: 'AB', turns: 2 });
+    expect(sharedIn(query(shareLink(puzzleById('333')!, 'AB', undefined, 'ACD')))).toEqual({ code: 'AB', path: 'ACD' }); // two states
+    expect(shareLink(puzzleById('333')!, 'A', undefined, 'AB')).toMatch(/#\/c\/333\?m=A&p=AB$/);
     const kept = shareLink(puzzleById('3x4x5-box')!, 'AB');
     expect(kept).toMatch(/#\/c\/3x4x5\?/);
     expect(query(kept).get('shape')).toBe('keep');

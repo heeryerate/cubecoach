@@ -31,9 +31,11 @@ function nearby(type: PuzzleType): HTMLElement {
 }
 
 /** The address that opens this puzzle with this scramble, as a code (`code.ts`). `turns`: it is a challenge of that many turns.
+ * `path`: the code of the steps on to a second state, the one shared; the first is then the state before it.
  * `#/c/` is short for `#/collection/`. */
-export function shareLink(type: PuzzleType, code: string, turns?: number): string {
+export function shareLink(type: PuzzleType, code: string, turns?: number, path?: string): string {
   const query = new URLSearchParams({ m: code });
+  if (path !== undefined) query.set('p', path);
   if (turns !== undefined) query.set('n', String(turns));
   if (type.keepsShape) query.set('shape', 'keep');
   const id = type.keepsShape ? type.id.slice(0, -KEEPING.length) : type.id; // the page of the twin
@@ -42,8 +44,9 @@ export function shareLink(type: PuzzleType, code: string, turns?: number): strin
 
 /** A shared scramble in the address, if there is one: a code, or in older links the scramble itself. */
 export function sharedIn(query: URLSearchParams): Shared | undefined {
-  const code = query.get('m')?.trim(), scramble = query.get('s')?.trim(), n = Number(query.get('n'));
+  const code = query.get('m')?.trim(), scramble = query.get('s')?.trim(), path = query.get('p')?.trim(), n = Number(query.get('n'));
   if (!code && !scramble) return undefined;
+  if (code && path) return { code, path };
   return { ...(code ? { code } : { scramble }), turns: CHALLENGE_TURNS.includes(n) ? n : undefined };
 }
 
@@ -72,7 +75,7 @@ export function cubePage(id: string, store: Store, signal: AbortSignal, query = 
 
   function start(): void {
     const now = may.checked || !type!.changesShape ? type! : keepingShape(type!);
-    const sim = simulator(now, leave.signal, { extra: type!.changesShape ? offer : undefined, store, shared, link: (code, turns) => shareLink(now, code, turns) });
+    const sim = simulator(now, leave.signal, { extra: type!.changesShape ? offer : undefined, store, shared, link: (code, turns, path) => shareLink(now, code, turns, path) });
     cube.replaceChildren(sim.el);
   }
   start();
