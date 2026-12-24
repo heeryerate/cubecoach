@@ -6,7 +6,7 @@ import { COLORS, PLASTIC } from '../src/sim/box';
 import { arrowsFor, facetAt, pick, type Grip, type Vec } from '../src/sim/drag';
 import { kpuzzleFor } from '../src/sim/kpuzzle';
 import { isSolved } from '../src/sim/solve';
-import { canSlice, square1Sides, square1Solid, type Side } from '../src/sim/square1';
+import { canSlice, isFlip, LEFT_FLIP, square1Sides, square1Solid, type Side } from '../src/sim/square1';
 
 const solved = async () => (await kpuzzleFor(puzzleById('square1')!)).defaultPattern();
 /** The same positions every time: random turns, the middle too, slicing where that is possible. */
@@ -16,7 +16,7 @@ async function positions(count = 150): Promise<KPattern[]> {
   while (out.length < count) {
     at = at.applyAlg(`(${random(12) - 5}, ${random(12) - 5}) E${random(12)}`);
     out.push(at);
-    if (canSlice(at)) out.push(at = at.applyAlg('/'));
+    if (canSlice(at)) out.push(at = at.applyAlg(random(2) ? '/' : LEFT_FLIP));
   }
   return out;
 }
@@ -52,9 +52,9 @@ describe('Square-1 in space', () => {
     for (const pattern of await positions()) {
       const { facets, grips } = square1Solid(pattern);
       for (const g of grips) for (const step of [g.step, g.back]) {
-        const steps = step === '/' ? 6 : Number(step.match(/[1-9]/)?.[0] ?? 1), angle = (step === g.step ? -1 : 1) * steps * Math.PI / 6;
+        const steps = isFlip(step) ? 6 : Number(step.match(/[1-9]/)?.[0] ?? 1), angle = (step === g.step ? -1 : 1) * steps * Math.PI / 6;
         if (step === g.step) expect(angle).toBeCloseTo(g.angle);
-        if (step === '/' && !canSlice(pattern)) continue;
+        if (isFlip(step) && !canSlice(pattern)) continue;
         const after = new Map(square1Sides(pattern.applyAlg(step)).map((s) => [`${s.piece} ${s.ord}`, s]));
         expect(after.size).toBe(facets.length);
         for (const f of facets as Side[]) {
@@ -92,11 +92,11 @@ describe('Square-1 in space', () => {
         seen++;
         const arrows = arrowsFor(solid, f, project);
         expect(arrows.length).toBeGreaterThanOrEqual(2);
-        for (const a of arrows) { expect(pick(arrows, a.x * 30, a.y * 30)).toBe(a); offered.add(a.step.replace(/\d/g, (n) => (n === '0' ? n : 'n'))); expect(a.drawn).toMatch(a.step === '/' ? /^(\/|_SLASH_')$/ : a.step); }
+        for (const a of arrows) { expect(pick(arrows, a.x * 30, a.y * 30)).toBe(a); offered.add(a.step.replace(/\d/g, (n) => (n === '0' ? n : 'n'))); expect(a.drawn).toMatch(a.step === '/' ? /^(\/|_SLASH_')$/ : a.step === LEFT_FLIP ? /^_LSLASH_'?$/ : a.step); }
       }
       expect(seen).toBeGreaterThan(5);
     }
-    expect([...offered].sort()).toEqual(['(n, 0)', '(-n, 0)', '(0, n)', '(0, -n)', 'E', "E'", 'En', "En'", '/'].sort());
+    expect([...offered].sort()).toEqual(['(n, 0)', '(-n, 0)', '(0, n)', '(0, -n)', 'E', "E'", 'En', "En'", '/', LEFT_FLIP].sort());
   });
 
   it('a drag goes on to the next place where the slice is possible', async () => {
@@ -131,5 +131,18 @@ describe('Square-1 in space', () => {
     expect(home.applyAlg('E12').isIdentical(home)).toBe(true);
     for (let i = 0; i < 12; i++) expect(isSolved(home.applyAlg(`y${i}`))).toBe(true);
     for (let i = 1; i < 12; i++) expect(isSolved(home.applyAlg(`E${i}`)), `E${i}`).toBe(false);
+  });
+
+  it('the left half flips too: "(6, 6) / (-6, -6)" for its blocks, twice is nothing, and either half is grabbed by its own blocks', async () => {
+    for (const pattern of (await positions(60)).filter(canSlice)) {
+      const left = pattern.applyAlg(LEFT_FLIP), round = pattern.applyAlg('(6, 6) / (-6, -6)');
+      expect(left.patternData['WEDGES']).toEqual(round.patternData['WEDGES']);
+      expect(left.applyAlg(LEFT_FLIP).isIdentical(pattern)).toBe(true);
+      expect(left.patternData['EQUATOR']!.orientation[1]).toBe(pattern.patternData['EQUATOR']!.orientation[1]); // the right middle stays
+      for (const f of square1Sides(pattern)) {
+        const flips = f.turns.filter(isFlip);
+        expect(flips.length, f.piece).toBeGreaterThan(0); // every block can be grabbed for one flip or the other
+      }
+    }
   });
 });

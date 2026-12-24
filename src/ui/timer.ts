@@ -66,7 +66,8 @@ export function timerPanel(store: Store, { type, signal }: TimerOptions): HTMLEl
       shown?.view.show(text);
       scrambleText.className = 'scramble' + (text.length > 250 ? ' long' : '');
       scrambleText.textContent = text;
-    }, () => {
+    }, (e) => {
+      console.error('No scramble:', e); // so the cause can be seen
       if (mine !== request) return;
       scrambleText.textContent = t('scrambleFailed');
       scrambleButton.textContent = t('retry');

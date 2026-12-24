@@ -2,6 +2,7 @@ import type { KPattern, KPuzzle, KPuzzleDefinition, KTransformationData } from '
 import { about, cross, HALF, SLOTS, sum, WAYS, type Motion } from './blocks';
 import { COLORS_BY_WAY, emptyGeometry, PLASTIC, plainMask } from './box';
 import type { Facet, Grip, Solid, Vec } from './drag';
+import { pieceKind } from './marks';
 import { side, type Side } from './square1';
 
 // Gear Cube. cubing.js has none, so its pieces and turns are made here too.
@@ -15,7 +16,7 @@ const TEETH = 6, AROUND = 20;
 const SPIN = Math.PI / 2 * AROUND / TEETH;
 const PITCH = TEETH / AROUND; // how far from its axis a gear touches the sides, at distance 1 from the middle of the cube
 const FACES = 'UDLRFB';
-const PLACES: Record<string, string[]> = { ...SLOTS, CENTERS: [...FACES] };
+export const PLACES: Record<string, string[]> = { ...SLOTS, CENTERS: [...FACES] };
 const KINDS: Record<string, number> = { CORNERS: 3, EDGES: TEETH, CENTERS: 1 }; // orientations. Of an edge: sixths of a turn, clockwise seen from outside
 
 // ---- turning
@@ -247,3 +248,11 @@ export function gearCube() {
     stickeringMask: async () => plainMask((await kpuzzle()).definition),
   };
 }
+
+/** For marking pieces (sim/marks.ts): a side is named by its piece's home slot, so its piece is found where it is now. */
+export const gearKind = pieceKind((f, pattern) => {
+  const orbit = Object.keys(PLACES).find((o) => PLACES[o]!.includes(f.orbit));
+  if (!orbit) return undefined;
+  const ord = pattern.patternData[orbit]!.pieces.indexOf(PLACES[orbit]!.indexOf(f.orbit));
+  return ord < 0 ? undefined : { orbit, ord, ori: f.ord };
+});

@@ -88,6 +88,11 @@ header .name span { background: linear-gradient(180deg, var(--gold-1), var(--gol
 .types .picture { max-width: 9.5rem; margin-bottom: .5rem; }
 .types img { display: block; width: 100%; height: auto; }
 .types b { display: block; font-size: 1.05rem; font-weight: 650; line-height: 1.3; }
+/* "Skewb variation": a small chip under a puzzle's name, and beside the title on its page */
+.tag { display: inline-block; margin-top: .2rem; padding: .05rem .5rem; font-size: .75rem; font-weight: 550; color: var(--soft); background: var(--fill); border-radius: 999px; text-decoration: none; }
+a.tag:hover { background: var(--fill-2); }
+.tag { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.strip .tag { font-size: .62rem; padding-inline: .35rem; }
 .line { display: block; min-height: 1.4rem; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
 
 /* ---- cube page: the simulator, as wide as is useful */
@@ -116,7 +121,7 @@ header .name span { background: linear-gradient(180deg, var(--gold-1), var(--gol
 .strip li { flex: 0 0 6.25rem; }
 .strip a { display: block; height: 100%; padding: .5rem .25rem; border: 1px solid transparent; border-radius: 12px;
   color: inherit; text-align: center; text-decoration: none; font-size: .85rem; line-height: 1.25; transition: background-color .15s, box-shadow .15s; }
-.strip b { font-weight: 500; }
+.strip b { display: block; font-weight: 500; }
 .strip a:hover { background: var(--card); box-shadow: var(--lift); }
 .strip [aria-current] { background: var(--card); border-color: var(--accent); box-shadow: var(--lift); }
 .strip :focus-visible { outline-offset: -3px; }
@@ -176,10 +181,13 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 /* Small, so it covers little of the puzzle; the chosen one a chip inside the frame, clear of its edge */
 .back-switch { position: absolute; left: .5rem; bottom: .5rem; z-index: 2; display: flex; gap: 2px; padding: 2px; border-radius: 9px;
   background: color-mix(in srgb, var(--card) 85%, transparent); border: 1px solid var(--line); box-shadow: var(--lift); }
-.view .back-switch button { display: grid; place-items: center; min-height: 1.6rem; height: 1.6rem; width: 1.75rem; padding: 0; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--soft); }
-.view .back-switch button:hover { background: var(--fill); color: inherit; }
-.view .back-switch button[aria-pressed=true] { background: var(--fill-2); border-color: var(--line); color: inherit; }
-.back-switch svg { width: .9rem; height: .9rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.view-tools { position: absolute; left: .5rem; bottom: .5rem; z-index: 2; display: flex; gap: .4rem; }
+.view-tools .back-switch { position: static; }
+.marker-switch { display: flex; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--card) 85%, transparent); border: 1px solid var(--line); box-shadow: var(--lift); }
+.view .back-switch button, .view .marker-switch button { display: grid; place-items: center; min-height: 1.6rem; height: 1.6rem; width: 1.75rem; padding: 0; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--soft); }
+.view .back-switch button:hover, .view .marker-switch button:hover { background: var(--fill); color: inherit; }
+.view .back-switch button[aria-pressed=true], .view .marker-switch button[aria-pressed=true] { background: var(--fill-2); border-color: var(--line); color: inherit; }
+.back-switch svg, .marker-switch svg { width: .9rem; height: .9rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
 .view[data-back=thumb] .side-name.back { left: .85rem; top: calc(var(--thumb) + 8px + .35rem); }
 .view[data-back=thumb] .side-name:not(.back) { left: calc(var(--thumb) + 8px + .85rem); }
 .view[data-back=off] .side-name.back { display: none; }
@@ -191,6 +199,11 @@ summary time { margin-left: auto; color: var(--soft); font-size: .8rem; }
 .arrows text { font: 650 13px var(--mono); fill: #17201e; text-anchor: middle; dominant-baseline: central; }
 .arrows .meant path + path { stroke: #ffb81f; }
 .arrows .meant rect { fill: #ffb81f; }
+/* Marked pieces: a gold outline round each sticker */
+.markers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.markers .mark-edge, .markers .mark-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.markers .mark-edge { stroke: #17201e; stroke-width: 6; }
+.markers .mark-line { stroke: #ffb81f; stroke-width: 3; }
 .view twisty-player { width: 100%; height: 100%; }
 .view.flat { background: #fbfcfb; color: #17201e; } /* the flat drawing has black lines */
 .bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 1.25rem; margin-top: .75rem; }

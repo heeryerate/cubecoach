@@ -35,7 +35,7 @@ function camera(latitude: number, longitude: number, distanceAway = 6) {
 }
 
 describe('turning by dragging', () => {
-  it.each([...PUZZLES.filter((p) => !p.flat && p.id !== 'square1' && p.id !== 'gear-cube' && p.id !== 'cubic-3x3x9' && !p.id.startsWith('mirror-') && !p.id.startsWith('arrow-')).map((p) => p.id), '1x1x7', '2x2x7', '3x7x7', '4x5x7', '5x6x7'])('%s: every sticker moves the way its arrows point', async (id) => {
+  it.each([...PUZZLES.filter((p) => !p.flat && p.id !== 'square1' && p.id !== 'gear-cube' && p.id !== 'cubic-3x3x9' && p.id !== 'egg-skewb' && p.id !== 'mastermorphix-3x3' && !p.id.startsWith('crazy-') && !p.id.startsWith('mirror-') && !p.id.startsWith('arrow-')).map((p) => p.id), '1x1x7', '2x2x7', '3x7x7', '4x5x7', '5x6x7'])('%s: every sticker moves the way its arrows point', async (id) => {
     const { k, turns, solid: { facets, grips } } = await solid(id);
     expect(grips.map((g) => g.step)).toEqual([...turns.main, ...(turns.inner ?? [])]);
     const at = new Map(facets.map((f) => [`${f.orbit} ${f.ori} ${f.ord}`, f]));

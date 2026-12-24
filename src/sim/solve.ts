@@ -22,12 +22,21 @@ function holds(kpuzzle: KPuzzle): string[][] {
       if (!found.some((f) => looksLike(f.pattern, pattern))) found.push({ pattern, path: [...at.path, m] });
     }
   }
+  // The egg only upright: turned about its upright axis, where its U and D centres stay.
+  if (kpuzzle.definition.name === 'egg_skewb') {
+    const home = kpuzzle.defaultPattern().patternData['CENTERS']!.pieces;
+    return found.filter((f) => { const now = f.pattern.patternData['CENTERS']!.pieces; return now[UPRIGHT[0]] === home[UPRIGHT[0]] && now[UPRIGHT[1]] === home[UPRIGHT[1]]; }).map((f) => f.path);
+  }
   return found.map((f) => f.path);
 }
 
-/** Same look. The twist of a one-colour centre cannot be seen, so it does not count, except on the Arrow Cubes (sim/arrows.ts). */
+/** The Egg Skewb's centres up and down, as the library's Skewb counts them (slot 3 at the top, 2 at the bottom of its drawing). */
+const UPRIGHT = [3, 2] as const;
+
+/** Same look. The twist of a one-colour centre cannot be seen, so it does not count, except on the Arrow Cubes (sim/arrows.ts) and the Egg Skewb,
+ *  whose centres carry parts of its shell (sim/egg.ts). */
 function looksLike(a: KPattern, b: KPattern): boolean {
-  const twistSeen = a.kpuzzle.definition.name.startsWith('arrow_cube');
+  const twistSeen = a.kpuzzle.definition.name.startsWith('arrow_cube') || a.kpuzzle.definition.name === 'egg_skewb';
   return a.kpuzzle.definition.orbits.every(({ orbitName }) => {
     const x = a.patternData[orbitName]!, y = b.patternData[orbitName]!;
     return x.pieces.every((p, i) => p === y.pieces[i] && ((!twistSeen && orbitName.startsWith('CENTERS')) || x.orientation[i] === y.orientation[i]));

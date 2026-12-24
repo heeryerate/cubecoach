@@ -2,6 +2,7 @@ import type { KPattern, KPuzzle, KPuzzleDefinition } from 'cubing/kpuzzle';
 import type { PuzzleLoader } from 'cubing/puzzles';
 import { emptyGeometry, PLASTIC, plainMask, RADIUS } from './box';
 import type { Facet, Grip, Solid, Vec } from './drag';
+import { pieceKind } from './marks';
 
 // Square-1. The pieces and turns are cubing.js's, which only draws it flat: its form in space is made here.
 //
@@ -11,6 +12,9 @@ import type { Facet, Grip, Solid, Vec } from './drag';
 //
 // All of that is as seen from the cut, which the middle layer carries along when it turns. HOLD says which way the cut points, in steps of 30
 // degrees clockwise from above. "E" turns the middle only, the way the bottom turns: to the cut, that is "(1, -1)".
+//
+// The left half flips too (the user's wish): `LEFT_FLIP`, written `\`, is "(6, 6) / (-6, -6)": the left half taken round to the right, flipped, and
+// taken back, but with the left middle half flipped, not the right one.
 
 /** The pieces on both sides of the slice line: slots 0-11 are the top layer, 12-23 the bottom one. */
 const acrossCut = (p: KPattern): string[] => {
@@ -84,6 +88,12 @@ const paint = (home: Vec[][]): number[] => home.map((side) => {
 /** A side of a block, where it is now. */
 export interface Side extends Facet { /** A number in COLORS, or PLASTIC. */ shows: number; /** The block. */ piece: string; /** The turns that move it, as the library names them. */ turns: readonly string[] }
 const TOP = 'U_SQ_', BOTTOM = 'D_SQ_', MIDDLE = 'E', SLICE = '/';
+/** The left half's flip, by a name the library can read. Shown as a backslash. */
+export const LEFT_FLIP = '_LSLASH_';
+/** How a step is shown: the left flip as a backslash, as "/" is the right one. */
+export const stepLabel = (step: string): string => (step.startsWith(LEFT_FLIP) ? '\\' : step);
+/** Whether a step flips a half: it needs both layers clear of the cut. */
+export const isFlip = (step: string): boolean => step === SLICE || step.startsWith(LEFT_FLIP);
 
 const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export function side(outline: Vec[], piece: string, ord: number, shows: number, turns: readonly string[]): Side {
@@ -107,10 +117,11 @@ export function square1Sides(pattern: KPattern): Side[] {
     const kind = (piece + (piece < 12 ? 0 : 2)) % 3; // the first and second half of a corner, or an edge
     if (kind === 1) return;
     const corner = kind === 0, layer = slot < 12 ? 0 : 12, last = corner ? layer + (slot - layer + 1) % 12 : slot;
-    add(`WEDGE${piece}`, wedge(slot, corner), wedge(piece, corner), [layer ? BOTTOM : TOP, ...(right(slot) || right(last) ? [SLICE] : [])]);
+    add(`WEDGE${piece}`, wedge(slot, corner), wedge(piece, corner),
+      [layer ? BOTTOM : TOP, ...(right(slot) || right(last) ? [SLICE] : []), ...(!right(slot) || !right(last) ? [LEFT_FLIP] : [])]);
   });
-  const half = middle(0);
-  add('LEFT', middle(180), middle(180), [MIDDLE]);
+  const half = middle(0), other = middle(180);
+  add('LEFT', EQUATOR!.orientation[0] === 3 ? other.map((s) => s.map(flip)) : other, other, [MIDDLE, LEFT_FLIP]);
   add('RIGHT', EQUATOR!.orientation[1] === 3 ? half.map((s) => s.map(flip)) : half, half, [MIDDLE, SLICE]);
   return out;
 }
@@ -119,7 +130,7 @@ export function square1Sides(pattern: KPattern): Side[] {
 export function motionOf(turn: string, pattern: KPattern): { axis: Vec; angle: number } | undefined {
   if (turn === TOP) return { axis: [0, 1, 0], angle: STEP };
   if (turn === BOTTOM || turn === MIDDLE) return { axis: [0, -1, 0], angle: STEP };
-  return turn === SLICE ? { axis: held(SLICE_AXIS, pattern), angle: Math.PI } : undefined;
+  return isFlip(turn) ? { axis: held(SLICE_AXIS, pattern), angle: Math.PI } : undefined;
 }
 
 /** A turn of a layer by some steps of 30 degrees, as it is written. */
@@ -143,7 +154,8 @@ export function square1Solid(pattern: KPattern): Solid {
     const n = nextStop(pattern, layer, 1);
     return { ...base(layer), step: written(layer, n), back: written(layer, nextStop(pattern, layer, -1)), angle: -n * STEP, ownSide: true };
   });
-  return { facets: square1Sides(pattern), grips: [...grips, { ...base(SLICE), step: '/', back: '/', angle: -Math.PI, drawnBack: "_SLASH_'" }] }; // "/'" cannot be written
+  return { facets: square1Sides(pattern), grips: [...grips, { ...base(SLICE), step: '/', back: '/', angle: -Math.PI, drawnBack: "_SLASH_'" }, // "/'" cannot be written
+    { ...base(LEFT_FLIP), step: LEFT_FLIP, back: LEFT_FLIP, angle: -Math.PI, drawnBack: `${LEFT_FLIP}'` }] };
 }
 
 /** The library's pieces and turns, with HOLD, "E", and "y" for the whole puzzle, by which it is known as solved wherever the cut points. */
@@ -157,6 +169,7 @@ function withMiddle(flat: KPuzzle): KPuzzleDefinition {
       ...Object.fromEntries(Object.entries(definition.moves).map(([name, change]) => [name, { ...change, ...hold(0) }])),
       E: { ...flat.algToTransformation('(1, -1)').transformationData, ...hold(11) },
       y: { ...flat.identityTransformation().transformationData, ...hold(1) },
+      [LEFT_FLIP]: { ...flat.algToTransformation('(6, 6) / (-6, -6)').transformationData, EQUATOR: { permutation: [0, 1], orientationDelta: [3, 0] }, ...hold(0) },
     },
   };
 }
@@ -174,3 +187,11 @@ export function square1(flat: PuzzleLoader) {
     stickeringMask: async () => plainMask((await kpuzzle()).definition),
   };
 }
+
+/** For marking pieces (sim/marks.ts): a block's sides name the piece (a corner by its first half); the middle halves are EQUATOR's. */
+export const square1Kind = pieceKind((f, pattern) => {
+  const piece = (f as Side).piece;
+  if (piece === 'LEFT' || piece === 'RIGHT') return { orbit: 'EQUATOR', ord: piece === 'LEFT' ? 0 : 1, ori: f.ord };
+  const slot = pattern.patternData['WEDGES']!.pieces.indexOf(Number(piece.replace('WEDGE', '')));
+  return slot < 0 ? undefined : { orbit: 'WEDGES', ord: slot, ori: f.ord };
+});

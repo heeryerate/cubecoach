@@ -135,7 +135,7 @@ try {
   await main.open();
   const line = (id) => `${$(`.types a[data-id="${id}"] .line`)}.textContent`;
   const ids = await b.evaluate(`[...document.querySelectorAll('.types a')].map((a) => a.dataset.id)`);
-  assert.equal(new Set(ids).size, 78);
+  assert.equal(new Set(ids).size, 82);
   assert.ok(await b.evaluate(`[...document.querySelectorAll('.types img')].some((i) => !i.complete)`), 'pictures far below should wait');
   await b.evaluate(`document.querySelectorAll('.types img').forEach((i) => { i.loading = 'eager'; })`);
   await b.until(`[...document.querySelectorAll('.types img')].every((i) => i.complete && i.naturalWidth > 0)`);
@@ -200,18 +200,18 @@ try {
   await shot('home-pyramids');
   assert.equal(await b.evaluate(`!!${$('#lang')} || /[\\u4e00-\\u9fff]/.test(document.body.innerText)`), false, 'English only');
   await go('');
-  done('the main page: 78 puzzles with pictures, in groups');
+  done('the main page: 82 puzzles with pictures, in groups');
 
   // A scramble of the right kind for each puzzle: the notation and length must fit that puzzle only.
   const N = (moves) => new RegExp(`^(${moves})(2|')?( (${moves})(2|')?)*$`);
   const kinds = {
-    333: [N('[URFDLB]'), 15, 25], 'void-cube': [N('[URFDLB]'), 15, 25], 'mirror-cube': [N('[URFDLB]'), 15, 25], 'arrow-cube': [N('[URFDLB]'), 15, 25], 222: [N('[URFDLB]'), 8, 14], 444: [N('[URFDLB]|[URF]w'), 35, 60], 'mirror-4x4': [N('[URFDLB]|[URF]w'), 35, 60], 'arrow-4x4': [N('[URFDLB]|[URF]w'), 35, 60], 555: [N('[URFDLB]w?'), 60, 60],
+    333: [N('[URFDLB]'), 15, 25], 'void-cube': [N('[URFDLB]'), 15, 25], 'mirror-cube': [N('[URFDLB]'), 15, 25], 'arrow-cube': [N('[URFDLB]'), 15, 25], 'mastermorphix-3x3': [N('[URFDLB]'), 15, 25], 222: [N('[URFDLB]'), 8, 14], 444: [N('[URFDLB]|[URF]w'), 35, 60], 'mirror-4x4': [N('[URFDLB]|[URF]w'), 35, 60], 'arrow-4x4': [N('[URFDLB]|[URF]w'), 35, 60], 555: [N('[URFDLB]w?'), 60, 60],
     666: [N('[URFDLB]w?|3[URFDLB]w'), 80, 80], 777: [N('[URFDLB]w?|3[URFDLB]w'), 100, 100],
     pyraminx: [/^[URLB]'?( [URLB]'?)*( [urlb]'?)*$/, 8, 16], megaminx: [/^((R|D)(\+\+|--)\s)+[^]*U'?$/, 77, 77],
-    skewb: [/^[URLB]'?( [URLB]'?)*$/, 8, 13], square1: [/^\(-?\d, ?-?\d\)[^]*\//, 10, 60],
+    skewb: [/^[URLB]'?( [URLB]'?)*$/, 8, 13], 'egg-skewb': [/^[URLB]'?( [URLB]'?)*$/, 8, 13], square1: [/^\(-?\d, ?-?\d\)[^]*\//, 10, 60],
     '1x1x3': [N('[UDE]'), 4, 4], 'cubic-3x3x9': [N('[2-5]?[ud]|[URFDLBMES]'), 60, 60],
   };
-  const computer = ['333', 'mirror-cube', 'arrow-cube', 'gear-cube', 'void-cube', '222', 'pyraminx', 'megaminx', 'skewb', 'tetraminx', 'pyramorphix', 'master-pyramorphix', 'mastermorphix',
+  const computer = ['333', 'mirror-cube', 'arrow-cube', 'mastermorphix-3x3', 'gear-cube', 'void-cube', '222', 'pyraminx', 'megaminx', 'skewb', 'egg-skewb', 'tetraminx', 'pyramorphix', 'master-pyramorphix', 'mastermorphix',
     'jings-pyraminx', 'dino-cube', 'skewb-diamond', 'baby-fto', '1x1x3', '1x2x2', '1x2x3', '1x3x3', '2x2x3', '1x4x6'];
   const official = [...Object.keys(kinds).filter((id) => id !== '1x1x3' && id !== 'cubic-3x3x9'), 'clock', 'fto', 'baby-fto', 'kilominx', 'master-tetraminx', 'redi-cube'];
   const flat = ['clock', 'loopover'];
@@ -237,8 +237,10 @@ try {
     if (turnable) { // a drag on a block makes the turn named on the arrow
       const { at, list } = await grab(solid ? .25 : .5, .6), a = list[id.length % list.length];
       await pull(at, a);
-      assert.equal((await arrows()).length, 0, `${id}: the arrows go when the turn is made`);
+      assert.equal(await b.evaluate(`document.querySelector('.arrows g.meant')?.dataset.step`), a.step, `${id}: the arrow is highlighted`);
+      assert.equal(await text('#count'), 'No moves yet', `${id}: no turn before the release`);
       await press('mouseReleased', at); await still();
+      assert.equal((await arrows()).length, 0, `${id}: the arrows go when the turn is made`);
       assert.equal(await text('#count'), 'Step 1 of 1', id);
       assert.equal(await text('#moves button'), a.step, id);
       await settled(start);
@@ -335,6 +337,12 @@ try {
     await click('#next'); await still();
     assert.equal(await text('#count'), `Step ${n} of ${n}`);
     assert.equal(await b.evaluate(solvedNow), true, `${id} is not solved at the end`);
+    if (id === 'egg-skewb' || id === 'mastermorphix-3x3') { // its shape back too: every centre's twist home (the user's bug report)
+      assert.equal(await b.evaluate(`(async () => {
+        const m = ${player}.experimentalModel, [k, setup, alg] = await Promise.all([m.kpuzzle.get(), m.setupAlg.get(), m.alg.get()]);
+        return k.defaultPattern().applyAlg(setup.alg).applyAlg(alg.alg).isIdentical(k.defaultPattern());
+      })()`), true, 'the egg is not an egg again after Solve');
+    }
   }
   const todo = [...ids, '1x1x3', '1x2x3', '1x4x6', '2x5x5', '4x5x7'], failed = []; // the last five are not listed, but have a page
   await Promise.all(Array.from({ length: 4 }, async (_, i) => {
@@ -348,7 +356,7 @@ try {
     } finally { if (i > 0) await d.b.close(); }
   }));
   assert.deepEqual(failed, []);
-  done('78 cube pages: scramble, turn, step back, a challenge of two turns and its link, solve');
+  done('82 cube pages: scramble, turn, step back, a challenge of two turns and its link, solve');
 
   // The way round without the main page.
   const strip = () => b.evaluate(`[...document.querySelectorAll('.strip a')].map((a) => a.dataset.id)`);
@@ -374,7 +382,7 @@ try {
   assert.equal(await b.evaluate(`${$('.sizes button')}.disabled`), true, 'a single block cannot be opened');
   await shot('boxes');
   for (const [sides, id, before, after] of [[['4', '3', '3'], '3x3x4', '2x4x6', '3x3x7'], [['3', '3', '3'], '333', '222', '444'],
-    [['5', '2', '5'], '2x5x5', '2x4x6', '3x3x4'], [['7', '7', '6'], '6x7x7', '4x4x5', 'pyraminx'], [['2', '1', '1'], '1x1x2', 'gear-cube', '1x3x3']]) {
+    [['5', '2', '5'], '2x5x5', '2x4x6', '3x3x4'], [['7', '7', '6'], '6x7x7', '4x4x5', 'pyraminx'], [['2', '1', '1'], '1x1x2', 'mastermorphix-3x3', '1x3x3']]) {
     await pick(...sides);
     await click('.sizes button');
     await b.until(on(`collection/${id}`));
@@ -477,7 +485,7 @@ try {
   await b.until(on(`collection/${ids[ids.indexOf('dino-cube') - 1]}`));
   await click('.strip a[data-id="skewb"]');
   await b.until(`(${on('collection/skewb')}) && scrollY === 0`);
-  done('the strip of nearby puzzles, and Next through all 78');
+  done('the strip of nearby puzzles, and Next through all 82');
 
   // A search that never ends must hold up neither the scrambles nor the answer.
   await go('collection/dino-cube', player);
@@ -510,7 +518,7 @@ try {
   await b.until(`(${on('timer')}) && ${scrambleReady} && ${$('#timer-puzzle')}.value === '3x4x5'`); // the last one timed
   assert.equal(await b.evaluate(`${$('.timer-link')}.getAttribute('aria-current')`), 'page');
   const [options, keeping] = await b.evaluate(`(() => { const o = [...document.querySelectorAll('#timer-puzzle option')]; return [o.length, o.filter((x) => x.value.endsWith('-box')).length]; })()`);
-  assert.ok(keeping > 0 && options === 78 + keeping, `every puzzle, and the boxes that can change shape also keeping it: ${options}, ${keeping}`);
+  assert.ok(keeping > 0 && options === 82 + keeping, `every puzzle, and the boxes that can change shape also keeping it: ${options}, ${keeping}`);
   await b.evaluate(`{ const s = ${$('#timer-puzzle')}; s.value = '333'; s.dispatchEvent(new Event('change')); }`);
   await b.until(`(${on('timer/333')}) && ${scrambleReady}`);
   assert.equal(await b.evaluate(`${$('.sim-link')}.hash`), '#/collection/333');
@@ -909,11 +917,16 @@ try {
   assert.equal(await list(), g.list[0].step);
   await click('.reset-view'); await click('#reset');
   await returnsTo(home, 'the first view');
-  // Too short, between two arrows, called off with Escape: no turn.
-  for (const how of ['short', 'between', 'escape']) {
+  // Too short, between two arrows, called off with Escape, dragged along an arrow and back: no turn.
+  for (const how of ['short', 'between', 'escape', 'back']) {
     const { at, list: [a, , c] } = await grab(.265, .535);
     if (how === 'escape') { await key('keyDown', 'Escape', 'Escape'); await key('keyUp', 'Escape', 'Escape'); assert.equal((await arrows()).length, 0); }
     await pull(at, how === 'between' ? { x: (a.x + c.x) / Math.hypot(a.x + c.x, a.y + c.y), y: (a.y + c.y) / Math.hypot(a.x + c.x, a.y + c.y) } : a, how === 'short' ? 15 : 40);
+    if (how === 'back') {
+      assert.equal(await b.evaluate(`document.querySelectorAll('.arrows g.meant').length`), 1, 'highlighted while dragged along it');
+      await press('mouseMoved', at);
+      assert.equal(await b.evaluate(`document.querySelectorAll('.arrows g.meant').length`), 0, 'no longer highlighted when back');
+    }
     await press('mouseReleased', at);
     assert.equal(await steps(), 'No moves yet', how);
     assert.equal((await arrows()).length, 0, how);
@@ -956,6 +969,46 @@ try {
   assert.equal(await list(), "3U 3U' 3R 3R'");
   done('turning by dragging: both views, looking around, calling off, playback, a finger, Loopover');
 
+  // Marking pieces (the Marker): a switch on the picture; while on, a tap marks or unmarks a piece, its outline follows it; off hides, not drops.
+  {
+    await go('collection/333', $('.view.turnable'));
+    await b.until(`${$('.view .view-tools #marker')}`, 60000);
+    const marked = () => b.evaluate(`[document.querySelectorAll('.markers .mark-line').length, document.querySelectorAll('.markers polygon').length]`);
+    const tap = async (x, y) => { const at = await spot(x, y); await press('mousePressed', at); await press('mouseReleased', at); await wait(300); };
+    assert.equal(await b.evaluate(`document.querySelector('#clear-marks')`), null, 'no Clear marks');
+    await tap(.265, .535);
+    assert.deepEqual(await marked(), [0, 0], 'no marks with the Marker off');
+    await click('#marker');
+    await tap(.265, .535);
+    assert.deepEqual(await marked(), [1, 0], 'a corner marked: an outline, no arrows');
+    assert.equal(await steps(), 'No moves yet', 'a tap turns nothing');
+    await tap(.265, .535);
+    assert.deepEqual(await marked(), [0, 0], 'a second tap unmarks');
+    await tap(.265, .535);
+    const before = await b.evaluate(`document.querySelector('.markers .mark-line').getAttribute('d')`);
+    await click('#marker'); await wait(300);
+    assert.deepEqual(await marked(), [0, 0], 'off: hidden');
+    await click('#scramble-sim'); await b.until(`!${$('.setup')}.hidden`, 60000); await still(); await wait(400);
+    assert.deepEqual(await marked(), [0, 0], 'off: still hidden after a scramble');
+    await click('#marker'); await wait(400);
+    assert.ok((await marked())[0] >= 1, 'on again: the mark is back (in one view or both)');
+    assert.notEqual(await b.evaluate(`document.querySelector('.markers .mark-line').getAttribute('d')`), before, 'moved with its piece');
+    await click('#marker');
+    // Every puzzle but Clock: a box block, a Crazy part and a Loopover tile, by a tap; not a box's inner side.
+    for (const [id, x, y] of [['3x4x5', .265, .535], ['crazy-3x3', .265, .535], ['loopover', .5, .5]]) {
+      await go(`collection/${id}`, `${$('#marker')}`);
+      await wait(800);
+      await click('#marker'); await tap(x, y);
+      const lines = await b.evaluate(`document.querySelectorAll('.markers .mark-line').length`);
+      assert.ok(lines >= 1, `a piece of ${id} marked`);
+      await click('#marker');
+    }
+    await go('collection/clock', `${$('.simulator')}?.dataset.ready !== undefined`);
+    await wait(500);
+    assert.equal(await b.evaluate(`document.querySelector('#marker')`), null, 'no Marker on Clock');
+  }
+  done('marking pieces: a switch on the picture, a tap marks and unmarks, the mark follows its piece, off hides it, and where there is no Marker');
+
   await go('collection/square1', $('.view.turnable'));
   const turnLike = async (like) => { // turns it by the first block that has such an arrow, and gives the turn
     for (const y of [.3, .4, .5, .6, .7]) for (const x of [.15, .2, .25, .3, .35]) {
@@ -984,7 +1037,12 @@ try {
     await turnLike(/^\//);
     assert.equal(await steps(), 'Step 1 of 1', await text('.setup'));
   }
-  done('Square-1: the middle turns, and a slice after every drag');
+  // The left half flips too, shown as a backslash.
+  await click('#reset'); await still();
+  assert.equal(await turnLike(/^_LSLASH_/), '_LSLASH_');
+  assert.equal(await text('.simulator .message'), '');
+  assert.equal(await list(), '\\');
+  done('Square-1: the middle turns, a slice after every drag, and the left half flips too');
 
   // Full screen: the browser's own, and filling the window where there is none.
   const isFull = $('.simulator.full'), sizeOf = (sel) => b.evaluate(`(() => { const r = ${$(sel)}.getBoundingClientRect(); return [r.width, r.height]; })()`);

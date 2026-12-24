@@ -31,6 +31,8 @@ export interface PuzzleType {
   flat?: boolean;
   /** Where the camera starts, in degrees, when the default shows too little. */
   longitude?: number;
+  /** The id of the puzzle this is a variation of: its tile and page say so. */
+  variantOf?: string;
 }
 
 const FACES = ['U', 'D', 'L', 'R', 'F', 'B'];
@@ -94,6 +96,9 @@ export const PUZZLES: readonly PuzzleType[] = [
   { id: 'arrow-4x4', group: 'other', name: '4x4 Arrow Cube', event: '444', model: 'arrow_cube_4', turns: { main: FACES, inner: layers('2_') }, longitude: 30 },
   { id: 'cubic-3x3x9', group: 'other', name: '3x3x9 Cube', model: 'cubic-3x3x9', // nine thin layers, as high as wide: see sim/slabs.ts
     turns: { main: FACES, inner: ['M', 'E', 'S', 'u', '2u', '3u', '4u', '5d', '4d', '3d', '2d', 'd'] }, longitude: 30 },
+  // A circle on every face, whose parts move as if a layer deeper: see sim/crazy.ts.
+  { id: 'crazy-3x3', group: 'other', name: 'Crazy 3x3', model: 'crazy_3x3', turns: { main: FACES, inner: ['M', 'E', 'S'], whole: ['x', 'y', 'z'] }, longitude: 30 },
+  { id: 'crazy-4x4', group: 'other', name: 'Crazy 4x4', model: 'crazy_4x4', turns: { main: FACES, inner: layers('2_'), whole: ['x', 'y', 'z'] }, longitude: 30 },
   shape('master-skewb', 'other', "Master Skewb", 'c v 0.275'),
   shape('professor-skewb', 'other', "Professor Skewb", 'c v 0 v 0.38'),
   shape('dino-cube', 'other', "Dino Cube", 'c v 0.577350269189626', 'general'),
@@ -106,13 +111,17 @@ export const PUZZLES: readonly PuzzleType[] = [
   shape('dino-little-chop', 'other', "Dino + Little Chop", 'c v 0.577350269189626 e 0'),
   shape('2x2-dino-little-chop', 'other', "2x2 + Dino + Little Chop", 'c f 0 v 0.577350269189626 e 0'),
 
-  // Cubes when solved, but not after every turn.
+  // Cubes, or an egg, when solved, but not after every turn.
   { id: 'square1', group: 'shifters', name: 'Square-1', event: 'sq1', model: 'square1-solid', // its form is made here: see sim/square1.ts
     turns: { main: ['(1, 0)', '(0, 1)', 'E', '/'] }, longitude: 30 },
   { id: 'mirror-cube', group: 'shifters', name: 'Mirror Cube', event: '333', model: 'mirror_cube_3', // a 3x3x3 of unlike sizes: see sim/mirror.ts
     turns: { main: FACES, inner: ['M', 'E', 'S'] }, solver: 'own', longitude: 30 },
   { id: 'mirror-4x4', group: 'shifters', name: '4x4 Mirror Cube', event: '444', model: 'mirror_cube_4', turns: { main: FACES, inner: layers('2_') }, longitude: 30 },
   { id: 'gear-cube', group: 'shifters', name: 'Gear Cube', model: 'gear_cube', turns: { main: FACES }, solver: 'general', longitude: 30 }, // see sim/gear.ts
+  { id: 'egg-skewb', group: 'shifters', name: 'Egg Skewb', event: 'skewb', model: 'egg_skewb', // a Skewb in an egg, all one colour: see sim/egg.ts
+    turns: { main: ['U', 'L', 'R', 'B', 'F', 'D', 'UL', 'UR'] }, solver: 'own', variantOf: 'skewb', longitude: 30 },
+  { id: 'mastermorphix-3x3', group: 'shifters', name: 'Mastermorphix', event: '333', model: 'mastermorphix_3', // a 3x3 as a bulging tetrahedron: see sim/morphix.ts
+    turns: { main: FACES, inner: ['M', 'E', 'S'] }, solver: 'own', variantOf: 'arrow-cube', longitude: 30 },
 
   // Any other size has a page too: see puzzleById.
   boxType(1, 3, 3), boxType(2, 2, 3), boxType(2, 2, 4), boxType(2, 3, 3), boxType(2, 3, 4),
@@ -125,7 +134,7 @@ export const PUZZLES: readonly PuzzleType[] = [
   shape('tetraminx', 'pyramids', "Tetraminx", 't v 0.333333333333333', 'general'),
   shape('pyramorphix', 'pyramids', "Pyramorphix", 't e 0', 'general'),
   shape('master-pyramorphix', 'pyramids', "Master Pyramorphix", 't e 0.866025403784437', 'general'),
-  shape('mastermorphix', 'pyramids', "Mastermorphix", 't e 0.346184634065199', 'general'),
+  shape('mastermorphix', 'pyramids', "Flatmorphix", 't e 0.346184634065199', 'general'), // flat faces, as the library cuts it; the id stays, for its times
   shape('jings-pyraminx', 'pyramids', "Jing's Pyraminx", 't f 0', 'general'),
   shape('master-pyraminx', 'pyramids', "Master Pyraminx", 't v 0 v 1 v 2'),
   shape('professor-pyraminx', 'pyramids', "Professor Pyraminx", 't v -0.2 v 0.6 v 1.4 v 2.2'),

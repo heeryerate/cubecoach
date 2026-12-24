@@ -1,27 +1,32 @@
-import type { KPattern, KPuzzle } from 'cubing/kpuzzle';
+import type { KPattern, KPuzzle, KTransformation } from 'cubing/kpuzzle';
 import type { TwistyPlayer } from 'cubing/twisty';
 import { t } from '../text';
 import type { PuzzleType, Turns } from '../puzzles';
-import { loopoverArrows, LOOPOVER, solidOf, type Arrow, type Solid } from '../sim/drag';
-import { boxModel, boxSolid, canTurn } from '../sim/box';
+import { loopoverArrows, LOOPOVER, solidOf, type Arrow, type Point, type Solid } from '../sim/drag';
+import { boxKind, boxModel, boxSolid, canTurn } from '../sim/box';
 import { geometryFor, kpuzzleFor } from '../sim/kpuzzle';
-import { gearSolid } from '../sim/gear';
-import { mirrorSolid } from '../sim/mirror';
-import { arrowSolid, solveArrows } from '../sim/arrows';
+import { gearKind, gearSolid } from '../sim/gear';
+import { crazyKind, crazySolid } from '../sim/crazy';
+import { eggSlot, eggSolid, solveEgg } from '../sim/egg';
+import { morphixSlot, morphixSolid } from '../sim/morphix';
+import { libraryKind, pieceKind, type Kind } from '../sim/marks';
+import { mirrorSlot, mirrorSolid } from '../sim/mirror';
+import { arrowSlot, arrowSolid, solveArrows } from '../sim/arrows';
 import { rediSolid } from '../sim/redi';
 import { applied, backToMark, fresh, goTo, invert, markOf, sameMark, steps, turn, withSolution, type Mark, type Session } from '../sim/session';
 import { decodeSteps, dropReverses, encodeSteps, pathBetween, stepList } from '../sim/code';
 import { isSolved, solve, type Solver } from '../sim/solve';
-import { canTurnSlab, slabSolid } from '../sim/slabs';
-import { canSlice, square1Solid } from '../sim/square1';
+import { canTurnSlab, slabKind, slabSolid } from '../sim/slabs';
+import { canSlice, isFlip, square1Kind, square1Solid, stepLabel } from '../sim/square1';
 import { solveVoid, voidSolid } from '../sim/void';
 import { halfTurns, turnsOf } from '../sim/turns';
 import { CHALLENGE_TURNS, DONE_AFTER, type Progress, type Store } from '../store';
 import { challengeScramble, fits, scrambler } from '../timer/scramble';
 import { loadSearch } from '../timer/search';
-import { arrowDrawing, boxDrawing, drawOwn, gearDrawing, mirrorDrawing, rediDrawing, slabDrawing, square1Drawing, voidDrawing, type Drawing } from './box-view';
+import { arrowDrawing, boxDrawing, crazyDrawing, morphixDrawing, drawOwn, eggDrawing, gearDrawing, mirrorDrawing, rediDrawing, slabDrawing, square1Drawing, voidDrawing, type Drawing } from './box-view';
 import { backViews } from './backview';
-import { gridHold, solidHold, turnByDragging, viewsOf } from './dragging';
+import { facetUnder, gridHold, solidHold, turnByDragging, viewsOf } from './dragging';
+import { markers, squareAt, type Markers } from './markers';
 import { h } from './dom';
 import { fullScreenButton } from './fullscreen';
 import { freeView } from './orbit';
@@ -76,9 +81,24 @@ const OWN: Record<string, { drawing: Drawing; solid(pattern: KPattern): Solid }>
   square1: { drawing: square1Drawing, solid: square1Solid }, 'redi-cube': { drawing: rediDrawing, solid: rediSolid },
   'void-cube': { drawing: voidDrawing, solid: voidSolid }, 'gear-cube': { drawing: gearDrawing, solid: gearSolid },
   'mirror-cube': { drawing: mirrorDrawing(.018), solid: mirrorSolid }, 'mirror-4x4': { drawing: mirrorDrawing(.014), solid: mirrorSolid },
-  'cubic-3x3x9': { drawing: slabDrawing, solid: slabSolid },
+  'cubic-3x3x9': { drawing: slabDrawing, solid: slabSolid }, 'egg-skewb': { drawing: eggDrawing, solid: eggSolid },
+  'mastermorphix-3x3': { drawing: morphixDrawing, solid: morphixSolid },
+  'crazy-3x3': { drawing: crazyDrawing, solid: crazySolid }, 'crazy-4x4': { drawing: crazyDrawing, solid: crazySolid },
   'arrow-cube': { drawing: arrowDrawing(.018), solid: arrowSolid }, 'arrow-4x4': { drawing: arrowDrawing(.014), solid: arrowSolid },
 };
+
+/** Every piece with a side outside can be marked (the user's wish), on every puzzle but Clock, whose pins and dials are not pieces. */
+export const markable = (puzzle: PuzzleType): boolean => puzzle.id !== 'clock';
+/** How the facets of a puzzle name its pieces' places, where that is not the library's way. */
+function kindOf(puzzle: PuzzleType): Kind {
+  if (puzzle.box) return boxKind(boxModel(puzzle.box, puzzle.keepsShape));
+  const own: Record<string, () => Kind> = {
+    'mirror-cube': () => pieceKind(mirrorSlot), 'mirror-4x4': () => pieceKind(mirrorSlot), 'arrow-cube': () => pieceKind(arrowSlot),
+    'arrow-4x4': () => pieceKind(arrowSlot), 'egg-skewb': () => pieceKind(eggSlot), 'mastermorphix-3x3': () => pieceKind(morphixSlot), square1: () => square1Kind, 'gear-cube': () => gearKind,
+    'crazy-3x3': () => crazyKind(3), 'crazy-4x4': () => crazyKind(4), 'cubic-3x3x9': () => slabKind,
+  };
+  return own[puzzle.id]?.() ?? libraryKind;
+}
 
 async function solverFor(puzzle: PuzzleType, session: Session): Promise<Solver | undefined> {
   if (puzzle.solver === 'general') {
@@ -88,9 +108,10 @@ async function solverFor(puzzle: PuzzleType, session: Session): Promise<Solver |
   if (!puzzle.solver) return undefined;
   const s = await loadSearch();
   const find = { 333: s.experimentalSolve3x3x3IgnoringCenters, 'mirror-cube': s.experimentalSolve3x3x3IgnoringCenters, 222: s.experimentalSolve2x2x2, pyraminx: s.solvePyraminx,
-    skewb: s.solveSkewb, megaminx: s.solveMegaminx,
+    skewb: s.solveSkewb, 'egg-skewb': (p: KPattern) => solveEgg(p, s.solveSkewb), megaminx: s.solveMegaminx,
     'void-cube': (p: KPattern) => solveVoid(p, s.experimentalSolve3x3x3IgnoringCenters),
-    'arrow-cube': (p: KPattern) => solveArrows(p, s.experimentalSolve3x3x3IgnoringCenters) }[puzzle.id];
+    'arrow-cube': (p: KPattern) => solveArrows(p, s.experimentalSolve3x3x3IgnoringCenters),
+    'mastermorphix-3x3': (p: KPattern) => solveArrows(p, s.experimentalSolve3x3x3IgnoringCenters) }[puzzle.id];
   return find && { find, centresHome: true };
 }
 
@@ -248,7 +269,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     const act = (f: () => void) => () => { stop(); busy = false; say(''); f(); draw(); };
     /** `drawn`: the same turn in the direction it should be seen to go, for half turns. */
     function doTurn(step: string, drawn = step): void {
-      if (step === '/' && !canSlice(kpuzzle.defaultPattern().applyAlg(applied(s).join(' ')))) { say(t('simBlocked')); return; }
+      if (puzzle.id === 'square1' && isFlip(step) && !canSlice(kpuzzle.defaultPattern().applyAlg(applied(s).join(' ')))) { say(t('simBlocked')); return; }
       if (puzzle.id === 'cubic-3x3x9' && !canTurnSlab(kpuzzle.defaultPattern().applyAlg(applied(s).join(' ')), step)) { say(t('simLocked')); return; } // only by a button
       const before = applied(s);
       s = turn(s, step);
@@ -263,7 +284,8 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         s = fresh(steps(text), half); say(''); picture(applied(s));
         origin = puzzle.event ? 'official' : 'random';
         forgetStates(); clearMarks();
-      } catch {
+      } catch (e) {
+        console.error('No scramble:', e); // so the cause can be seen
         if (mine !== job) return;
         say(t('simNoScramble'));
       }
@@ -306,7 +328,8 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         origin = 'random';
         challenge.of = s.scramble;
         forgetStates(); clearMarks();
-      } catch {
+      } catch (e) {
+        console.error('No scramble:', e); // so the cause can be seen
         if (mine !== job) return;
         say(t('simNoScramble'));
       }
@@ -372,6 +395,30 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       if (!challenge && !linked) clearMarks();
       s = fresh(challenge ? s.scramble : [], half); picture(applied(s));
     }, { id: 'reset' }), 'reset');
+
+    // ---- marked pieces: a tap marks or unmarks one while the Marker is on (made once the views are there)
+    // A small switch on the picture, beside the back view's (the user's wish: not among the controls). Off, the marks are hidden, not dropped.
+    let marker: Markers | undefined, marking = false;
+    const markerSwitch = h('button', { type: 'button', id: 'marker', title: t('marker'), 'aria-label': t('marker'), 'aria-pressed': 'false', onclick: () => {
+      marking = !marking;
+      markerSwitch.setAttribute('aria-pressed', String(marking));
+      marker?.shown(marking);
+      if (!marking) say('');
+    } });
+    markerSwitch.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3-6.5 6.5h-3v-3zM8.5 4.5l3 3M2.5 14h11"/></svg>';
+    let patternOf: string | undefined, patternThen: KPattern | undefined, turnedThen: KTransformation | undefined;
+    /** The position now, and the turns from the solved puzzle that made it: the same objects while it lasts. */
+    const patternNow = (): KPattern => {
+      const now = applied(s).join(' ');
+      if (now !== patternOf || !patternThen) { patternOf = now; patternThen = kpuzzle.defaultPattern().applyAlg(now); turnedThen = kpuzzle.algToTransformation(now); }
+      return patternThen;
+    };
+    const turnedNow = (): KTransformation => { patternNow(); return turnedThen!; };
+    /** The Marker's switch, in a row with the back view's at the bottom left of the picture. */
+    const placeSwitch = () => {
+      const backSwitch = view.querySelector('.back-switch');
+      view.append(h('div', { class: 'view-tools' }, ...(backSwitch ? [backSwitch] : []), h('div', { class: 'marker-switch' }, markerSwitch)));
+    };
 
     const challengeBox = h('input', { type: 'checkbox', id: 'challenge', onchange: act(() => {
       if (challengeBox.checked) void doChallenge(nextTurns());
@@ -486,13 +533,14 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       checkSolved();
       drawChallenge();
       drawMarks();
+      marker?.redraw();
       count.textContent = s.moves.length ? t('simCount', { at: s.pos, of: s.moves.length }) : t('simNoMoves');
       countShort.textContent = `${s.pos}/${s.moves.length}`;
       setup.hidden = s.scramble.length === 0;
-      setup.textContent = `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.join(' ')}`;
+      setup.textContent = `${t(({ official: 'simScrambled', random: 'simRandom', shared: 'simShared' } as const)[origin])} ${s.scramble.map(stepLabel).join(' ')}`;
       if (listed !== s.moves) {
         listed = s.moves;
-        items = s.moves.map((m, i) => button(m, () => jump(i + 1)));
+        items = s.moves.map((m, i) => button(stepLabel(m), () => jump(i + 1)));
         const split = s.solution?.from ?? s.moves.length;
         const li = (b: HTMLElement) => h('li', {}, b);
         list.replaceChildren(...items.slice(0, split).map(li),
@@ -594,6 +642,10 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     async function startDragging(): Promise<void> {
       const actions = { free: () => !busy, hold: () => { stop(); draw(); }, turn: (a: Arrow) => act(() => doTurn(a.step, a.drawn))() };
       if (puzzle.id === 'loopover') {
+        marker = markers({ view, player, signal, pattern: patternNow, turned: turnedNow, grid: LOOPOVER });
+        placeSwitch();
+        const under = (at: Point) => (marking ? squareAt(view, LOOPOVER, at) : undefined);
+        Object.assign(actions, { tappable: (at: Point) => !!under(at), tap: (at: Point) => { const f = under(at); if (f) marker!.toggle(f); } });
         turnByDragging(view, gridHold(view, LOOPOVER, (square) => loopoverArrows(kpuzzle, square, turns)), actions, signal);
       }
       if (puzzle.flat) { if (puzzle.id !== 'loopover') addButtons(); return; }
@@ -606,6 +658,17 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         view.append(reset);
         free.onChange(() => { reset.hidden = free.atHome(); });
         backViews(root, view, views, store, signal);
+        if (markable(puzzle)) {
+          const kind = kindOf(puzzle);
+          marker = markers({ view, player, views, solidNow: solid, pattern: patternNow, turned: turnedNow, kind, signal });
+          free.onChange(() => marker?.refresh());
+          placeSwitch();
+          const under = (at: Point) => (marking ? facetUnder(views, player, solid(), at) : undefined);
+          Object.assign(actions, {
+            tappable: (at: Point) => { const f = under(at); return !!f && kind.outer(f.facet, patternNow()); },
+            tap: (at: Point) => { const f = under(at); if (f) marker!.toggle(f.facet); },
+          });
+        }
         turnByDragging(view, solidHold(player, views, solid), actions, signal, views.map((v) => v.canvas));
       } catch (e) { // the library may change: the puzzle can still be turned
         if (!signal.aborted) addButtons();

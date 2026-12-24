@@ -1,5 +1,6 @@
 import type { TwistyPlayer } from 'cubing/twisty';
-import { arrowsFor, facetAt, pick, type Arrow, type Point, type Project, type Solid, type Vec } from '../sim/drag';
+import { stepLabel } from '../sim/square1';
+import { arrowsFor, facetAt, pick, type Arrow, type Facet, type Point, type Project, type Solid, type Vec } from '../sim/drag';
 
 /** The block under a point: its outline, where its arrows start, and the arrows. All in pixels inside the view. */
 export interface Held { outline: Point[]; from: Point; arrows: Arrow[] }
@@ -28,31 +29,45 @@ export function holderOf(views: View[]): HTMLElement | undefined {
   return (root instanceof ShadowRoot && root.host.parentElement) || undefined;
 }
 
+/** How a view draws: where a point of the puzzle lands, in pixels inside `base`, where the camera is, and the view's box there. */
+export interface Projection { project: Project; eye: Vec; box: { left: number; top: number; width: number; height: number }; camera: Camera }
+/** The two views as they draw now, the later (on top, where they overlap) last. A view of no size, hidden, is left out. */
+export function projections(views: View[], base: Element): Projection[] {
+  const b = base.getBoundingClientRect();
+  return views.flatMap(({ camera, canvas }) => {
+    const r = canvas.getBoundingClientRect(), left = r.left - b.left, top = r.top - b.top;
+    if (r.width === 0 || r.height === 0) return [];
+    camera.updateMatrixWorld();
+    const look = camera.matrixWorldInverse.elements, lens = camera.projectionMatrix.elements;
+    const project: Project = (p) => {
+      const [a, c, , w] = times(lens, times(look, [...p, 1]));
+      return [left + (a! / w! + 1) / 2 * r.width, top + (1 - c! / w!) / 2 * r.height];
+    };
+    return [{ project, eye: [camera.position.x, camera.position.y, camera.position.z] as Vec, box: { left, top, width: r.width, height: r.height }, camera }];
+  });
+}
+
+/** The facet drawn at a point, in whichever view is there (the one on top where they overlap), and how that view draws. */
+export function facetUnder(views: View[], base: Element, solid: Solid, [x, y]: Point): { facet: Facet; view: Projection } | undefined {
+  for (const view of projections(views, base).reverse()) {
+    const { box: { left, top, width, height }, camera, eye, project } = view;
+    if (x < left || y < top || x >= left + width || y >= top + height) continue;
+    const [p, q, r3, w] = times(camera.matrixWorld.elements, times(camera.projectionMatrixInverse.elements,
+      [(x - left) / width * 2 - 1, 1 - (y - top) / height * 2, 1, 1])); // a far point under the pointer
+    const ray: Vec = [p! / w! - eye[0], q! / w! - eye[1], r3! / w! - eye[2]];
+    const facet = facetAt(solid, project, eye, [x, y], ray);
+    return facet && { facet, view };
+  }
+  return undefined;
+}
+
 /** Finds the block at a point in either of the two views. Where they overlap (the back as a thumbnail on the front) the later one, on top, counts. */
 export function solidHold(player: TwistyPlayer, views: View[], solidNow: () => Solid): Hold {
-  return ([x, y]) => {
-    const base = player.getBoundingClientRect();
-    for (const { camera, canvas } of [...views].reverse()) {
-      const r = canvas.getBoundingClientRect(), left = r.left - base.left, top = r.top - base.top;
-      if (x < left || y < top || x >= left + r.width || y >= top + r.height) continue;
-      // (a view of no size, hidden, is never under the pointer)
-      camera.updateMatrixWorld();
-      const look = camera.matrixWorldInverse.elements, lens = camera.projectionMatrix.elements;
-      const project: Project = (p) => {
-        const [a, b, , w] = times(lens, times(look, [...p, 1]));
-        return [left + (a! / w! + 1) / 2 * r.width, top + (1 - b! / w!) / 2 * r.height];
-      };
-      const eye: Vec = [camera.position.x, camera.position.y, camera.position.z];
-      const solid = solidNow();
-      const [p, q, r3, w] = times(camera.matrixWorld.elements, times(camera.projectionMatrixInverse.elements,
-        [(x - left) / r.width * 2 - 1, 1 - (y - top) / r.height * 2, 1, 1])); // a far point under the pointer
-      const ray: Vec = [p! / w! - eye[0], q! / w! - eye[1], r3! / w! - eye[2]];
-      const facet = facetAt(solid, project, eye, [x, y], ray);
-      if (!facet) return undefined;
-      const arrows = arrowsFor(solid, facet, project);
-      return arrows.length ? { outline: facet.outline.map(project), from: project(facet.centre), arrows } : undefined;
-    }
-    return undefined;
+  return (at) => {
+    const solid = solidNow(), found = facetUnder(views, player, solid, at);
+    if (!found) return undefined;
+    const { facet, view: { project } } = found, arrows = arrowsFor(solid, facet, project);
+    return arrows.length ? { outline: facet.outline.map(project), from: project(facet.centre), arrows } : undefined;
   };
 }
 /** A 4x4 matrix, stored by columns, times a vector. */
@@ -60,6 +75,13 @@ const times = (m: ArrayLike<number>, v: number[]): number[] =>
   [0, 1, 2, 3].map((r) => m[r]! * v[0]! + m[r + 4]! * v[1]! + m[r + 8]! * v[2]! + m[r + 12]! * v[3]!);
 
 /** Finds the square at a point of a flat grid, which is drawn as large as fits in the middle of the view. */
+/** A square of a flat grid (Loopover) in the view: its left, its top, and its size, in pixels. */
+export function gridSquare(view: HTMLElement, grid: { side: number; margin: number }, square: number): [number, number, number] {
+  const { clientWidth: w, clientHeight: h } = view, size = Math.min(w, h) / (grid.side + 2 * grid.margin);
+  const left = w / 2 - size * grid.side / 2, top = h / 2 - size * grid.side / 2;
+  return [left + (square % grid.side) * size, top + Math.floor(square / grid.side) * size, size];
+}
+
 export function gridHold(view: HTMLElement, grid: { side: number; margin: number }, arrows: (square: number) => Arrow[]): Hold {
   return ([x, y]) => {
     const { clientWidth: w, clientHeight: h } = view, size = Math.min(w, h) / (grid.side + 2 * grid.margin);
@@ -77,30 +99,34 @@ interface Actions {
   /** A block is taken hold of. */
   hold(): void;
   turn(arrow: Arrow): void;
+  /** Marking: whether a press here, let go without dragging, means a piece (a tap), and the tap itself. */
+  tappable?(at: Point): boolean;
+  tap?(at: Point): void;
 }
+const TAP = 6; // pixels a tap may move
 
-/** Press a block, drag along one of its arrows, and the turn is made. Anything else is left to the player, which turns the view.
+/** Press a block, drag along one of its arrows and let go, and the turn is made. Anything else is left to the player, which turns the view.
  *  `canvases` are what it draws on: they set their own mouse pointer. */
 export function turnByDragging(view: HTMLElement, hold: Hold, act: Actions, signal: AbortSignal, canvases: HTMLElement[] = []): void {
   view.classList.add('turnable');
-  let now: { id: number; start: Point; held?: Held; shown?: SVGSVGElement; marks: Map<Arrow, SVGGElement> } | undefined;
+  let now: { id: number; start: Point; held?: Held; shown?: SVGSVGElement; marks: Map<Arrow, SVGGElement>; /** The arrow highlighted: the turn made on release. */ meant?: Arrow; /** Called off: no turn, no tap. */ off?: boolean } | undefined;
   const place = (e: PointerEvent): Point => {
     const r = view.getBoundingClientRect();
     return [e.clientX - r.left - view.clientLeft, e.clientY - r.top - view.clientTop];
   };
-  const letGo = () => { now?.shown?.remove(); if (now) { now.shown = undefined; now.held = undefined; } };
+  const letGo = () => { now?.shown?.remove(); if (now) { now.shown = undefined; now.held = undefined; now.meant = undefined; } };
   const ours = (e: Event) => { e.preventDefault(); e.stopPropagation(); }; // kept from the player below
 
   view.addEventListener('pointerdown', (e) => {
-    if (now) { if (e.pointerId !== now.id) { letGo(); ours(e); } return; } // a second finger calls it off
+    if (now) { if (e.pointerId !== now.id) { letGo(); now.off = true; ours(e); } return; } // a second finger calls it off
     if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button'))) return;
     const start = place(e), held = hold(start);
-    if (!held) return;
+    if (!held && !act.tappable?.(start)) return;
     ours(e);
     (document.activeElement as HTMLElement | null)?.blur(); // as a click elsewhere would, so that space is the timer's
     now = { id: e.pointerId, start, marks: new Map() };
     view.setPointerCapture(e.pointerId);
-    if (!act.free()) return;
+    if (!act.free() || !held) return;
     act.hold();
     now.held = held;
     now.shown = draw(held, view.clientWidth, view.clientHeight, now.marks);
@@ -119,21 +145,23 @@ export function turnByDragging(view: HTMLElement, hold: Hold, act: Actions, sign
     ours(e);
     if (!now.held) return;
     const [x, y] = place(e), dx = x - now.start[0], dy = y - now.start[1];
-    const meant = Math.hypot(dx, dy) > 4 ? pick(now.held.arrows, dx, dy) : undefined;
-    for (const [a, g] of now.marks) g.classList.toggle('meant', a === meant);
-    if (!meant || Math.hypot(dx, dy) < FAR_ENOUGH) return;
-    letGo();
-    if (act.free()) act.turn(meant);
+    // Only highlighted: the turn is made when the button or finger is lifted (the user's wish), so a drag can still change its mind.
+    now.meant = Math.hypot(dx, dy) >= FAR_ENOUGH ? pick(now.held.arrows, dx, dy) : undefined;
+    for (const [a, g] of now.marks) g.classList.toggle('meant', a === now.meant);
   }, { signal, capture: true });
 
-  const end = (e: PointerEvent) => {
+  const end = (made: boolean) => (e: PointerEvent) => {
     if (e.pointerId !== now?.id) return;
+    const meant = made ? now.meant : undefined, [x, y] = place(e), tapped = made && !meant && !now.off && Math.hypot(x - now.start[0], y - now.start[1]) < TAP;
+    const start = now.start;
     letGo();
     now = undefined;
+    if (meant && act.free()) act.turn(meant);
+    else if (tapped && act.tappable?.(start)) act.tap?.(start);
   };
-  view.addEventListener('pointerup', end, { signal, capture: true });
-  view.addEventListener('pointercancel', end, { signal, capture: true });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') letGo(); }, { signal });
+  view.addEventListener('pointerup', end(true), { signal, capture: true });
+  view.addEventListener('pointercancel', end(false), { signal, capture: true });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { letGo(); if (now) now.off = true; } }, { signal });
   signal.addEventListener('abort', letGo);
 }
 
@@ -162,7 +190,7 @@ function draw(held: Held, width: number, height: number, marks: Map<Arrow, SVGGE
     const barb = (side: number) => `${tip[0] - a.x * 9 + a.y * 7 * side} ${tip[1] - a.y * 9 - a.x * 7 * side}`;
     const d = `M${cx + a.x * 8} ${cy + a.y * 8}L${tip.join(' ')}M${barb(1)}L${tip.join(' ')}L${barb(-1)}`;
     const g = svg('g', { 'data-step': a.step, 'data-x': a.x, 'data-y': a.y }, svg('path', { d }), svg('path', { d }),
-      svg('rect', { x: name.x - w / 2, y: name.y - tall / 2, width: w, height: tall, rx: 4 }), svg('text', { x: name.x, y: name.y }, a.step));
+      svg('rect', { x: name.x - w / 2, y: name.y - tall / 2, width: w, height: tall, rx: 4 }), svg('text', { x: name.x, y: name.y }, stepLabel(a.step)));
     marks.set(a, g);
     return g;
   });

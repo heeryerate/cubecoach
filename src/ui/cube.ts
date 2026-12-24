@@ -3,7 +3,7 @@ import { keepingShape, PUZZLES, puzzleById, type PuzzleType } from '../puzzles';
 import { KEEPING } from '../sim/box';
 import { CHALLENGE_TURNS, type Store } from '../store';
 import { h } from './dom';
-import { puzzleLink } from './pictures';
+import { puzzleLink, variantTag } from './pictures';
 import { simulator, type Shared } from './simulator';
 
 /** The way to the other puzzles: those of the same group, and the previous and next of all. */
@@ -79,7 +79,7 @@ export function cubePage(id: string, store: Store, signal: AbortSignal, query = 
     cube.replaceChildren(sim.el);
   }
   start();
-  return h('main', {}, h('div', { class: 'head' }, h('a', { class: 'back', href: '#/' }, `← ${t('allPuzzles')}`), h('h1', {}, type.name)),
+  return h('main', {}, h('div', { class: 'head' }, h('a', { class: 'back', href: '#/' }, `← ${t('allPuzzles')}`), h('h1', {}, type.name), ...(type.variantOf ? [variantTag(type.variantOf, true)] : [])),
     cube,
     nearby(type));
 }

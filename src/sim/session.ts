@@ -17,7 +17,7 @@ export const steps = (alg: string): string[] => alg.match(/\([^)]*\)|\/|[^\s()/]
 
 /** The step that undoes this one. */
 export function invert(step: string, half?: ReadonlySet<string>): string {
-  if (step === '/' || half?.has(step)) return step;
+  if (step === '/' || step === '_LSLASH_' || half?.has(step)) return step; // Square-1's flips, of either half
   if (step.startsWith('(')) return step.replace(/-?\d+/g, (n) => String(-Number(n) || 0));
   if (step.endsWith('++')) return step.slice(0, -2) + '--';
   if (step.endsWith('--')) return step.slice(0, -2) + '++';

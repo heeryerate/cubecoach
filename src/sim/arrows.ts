@@ -238,3 +238,8 @@ export async function solveArrows(pattern: KPattern, solve333: (pattern: KPatter
   if (!fix) throw new Error('no way known to undo this twist of the centres');
   return [found, ...fix].join(' ').trim();
 }
+
+/** The library's sticker place of a facet of the solid, for marking pieces (sim/marks.ts). */
+export function arrowSlot(facet: Facet, pattern: KPattern): Sticker | undefined {
+  return made.get(pattern.kpuzzle)?.form.places.find((p) => p.cell.join() === facet.orbit)?.stickers.get(FACES[facet.ord]!);
+}

@@ -114,3 +114,8 @@ export function mirrorCube(cube: PuzzleLoader, n: 3 | 4) {
     svg: async (): Promise<string> => { throw new Error('a Mirror Cube has no flat drawing'); },
   };
 }
+
+/** The library's sticker place of a facet of the solid, for following marked pieces (sim/marks.ts): bare plastic has none. */
+export function mirrorSlot(facet: Facet, pattern: KPattern): Sticker | undefined {
+  return forms.get(pattern.kpuzzle)?.places.find((p) => p.cell.join() === facet.orbit)?.stickers.get(FACES[facet.ord]!);
+}

@@ -2,7 +2,7 @@
 
 CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on hobbyplate.com at `/cubecoach/`.
 
-**Status (2026-12-23): 78 puzzles, each with a simulator, challenge mode and bookmarks; one timer page for all of them; scrambles shared by link. All of it is live at hobbyplate.com/cubecoach/.**
+**Status (2026-12-24): 82 puzzles, each with a simulator, challenge mode and bookmarks; one timer page for all of them; scrambles shared by link. All of it is live at hobbyplate.com/cubecoach/.**
 
 ## First version
 1. **Timer**: time solves and keep a history, per puzzle type. Since 2026-12-21 on a page of its own (`#/timer/<id>`), not on each cube's page.
@@ -14,7 +14,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   the puzzle (the last one is remembered, `settings().timerPuzzle`); times stay per puzzle, all earlier times kept, and the main page still shows
   the best time per puzzle. A box that can change shape is offered twice in the picker, the second time "keeping its shape" (`3x4x5-box`).
   Cube pages have no timer, so space does nothing there.
-- Challenge mode, on every simulator (all 78): a scramble of exactly N random turns, N one of 2-10, 12-20 by twos, 25-50 by fives (the user's list, `CHALLENGE_TURNS`; was 2-30), each a turn the simulator can make
+- Challenge mode, on every simulator (all 82): a scramble of exactly N random turns, N one of 2-10, 12-20 by twos, 25-50 by fives (the user's list, `CHALLENGE_TURNS`; was 2-30), each a turn the simulator can make
   (`challengeScramble`). Solving one by one's own turns counts once per scramble; after Solve it does not count. **3** solves of N mark N as done
   (the user's choice: "at least 3"). Progress is kept on the device, `cubecoach:challenge`. In a challenge Reset goes back to the scramble and
   Scramble becomes Rescramble (same N); Previous and Next are undo and redo.
@@ -57,6 +57,15 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   from the start to the first, from it to the next, in two tints by turns with a gap between (`data-group`, `.group-start`); steps after the last in no group.
   A bookmark removed by slip can come back (the user's wish, 2026-12-23): the message says "Bookmark 2 removed." with an Undo button, until the next action. Not kept on a reload. In full screen they
   stay, small, without their ×.
+- Marker (the user's wish, 2026-12-24): a pen switch on the picture, beside the back view's switch (`.view-tools`, bottom left; in full screen too),
+  not among the controls. While it is on, a tap or click on a piece, without dragging, marks or unmarks it (`tappable`/`tap` in `dragging.ts`). A marked
+  piece gets a gold outline round each of its stickers, drawn over both views by `src/ui/markers.ts` and hidden while a turn is shown; the mark follows
+  the library's piece (`src/sim/marks.ts`), so it moves with every turn. Switched off, the marks are hidden, not dropped. No arrows and no "Clear marks":
+  the user had both removed. Every piece with a side outside can be marked, on every puzzle but Clock (the user's wish, later the same day), Loopover's
+  tiles too; a tap on a box's inner side marks nothing. A mark keeps its block's places in the solved puzzle and finds them through the turns made
+  (`follow` in `marks.ts`), so it works where the library tells pieces only by colour (boxes, Crazy cubes, 3x3x9, a 4x4's centres). Each kind of puzzle
+  names its facets' places its own way (`Kind`: `libraryKind`, `pieceKind`, `placeKind`, `boxKind`, `crazyKind`, `slabKind`, `square1Kind`, `gearKind`).
+  Places of a group that all look alike (a box's inner sides) have no orbit and cannot be followed: they are not outlined. Marks are not kept on a reload.
 - On a phone the step list shows three rows at most, then scrolls (the user's wish, 2026-12-23).
 - On a phone (later the same day) a cube page has two rows of buttons, the user's choice: Scramble, Solve, Reset, Share link, Challenge; then
   undo, redo, the step as "9/9" (`.count-short`; `#count` keeps "Step 9 of 9" for screen readers), Bookmark and 1 2 3. Reset, Share link,
@@ -92,17 +101,20 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - The name is CubeCoach. It covers all twisty puzzles, not only cubes.
 - Simulator for every puzzle, with a second view from behind. Solve gives a computer solution where the library
   finds one, otherwise it retraces the scramble and the user's moves, and says which. The two views are labelled Front and Back.
-- Turning by dragging: pressing a block shows named arrows, and a drag along one makes that turn. A drag beside the puzzle turns
+- Turning by dragging: pressing a block shows named arrows, and a drag along one makes that turn. Since 2026-12-24 (the user's wish: mid-drag turns
+  made wrong moves) a drag of 24px along an arrow only highlights it, and the turn is made on release; dragging back, or between arrows, makes none. A drag beside the puzzle turns
   the view. Where turns point almost the same way there is one arrow, for the turn closest to the block. Of the flat puzzles
   only Loopover can be dragged.
 - No "Turn it" section: the user finds the letters unnecessary. Only Clock, which cannot be dragged, keeps plain turn
   buttons with Reverse and no explanation. The arrows keep their names. So the others have no wide or whole-puzzle turns.
 - Square-1 is a cube in space, made here from the user's photos, not the library's flat drawing. A drag always goes on to the next
   place where `/` is possible (the user's wish; first it was one step of 30 degrees). The middle layer can be dragged too: `E`, 30 degrees each, the way
-  the bottom turns. The cut goes along with it. The slice is dragged only on the half that `/` turns.
+  the bottom turns. The cut goes along with it. Either half flips (the user's wish, 2026-12-24):
+  `/` the right half, `_LSLASH_` (shown as a backslash) the left, which is "(6, 6) / (-6, -6)" with the left middle half flipped; each is dragged on its
+  own half. `stepList` puts `_LSLASH_` last, so old links keep their order.
 - Redi Cube is a cube in space too, made here from the user's photos: square corners, and edges that meet in the middle of each side.
 - Void Cube: a 3x3 without centres, asked for by the user. A turn of a middle layer can leave a position that no 3x3 solver can solve, so the solution then starts with `M`.
-- The group Shape shifters (`shifters`), the user's wish: cubes when solved, but not after every turn: Square-1, both Mirror Cubes, Gear Cube. All in Square cubes keep their shape. Rectangular cubes that
+- The group Shape shifters (`shifters`), the user's wish: cubes when solved, but not after every turn: Square-1, both Mirror Cubes, Gear Cube, the Egg Skewb (an egg when solved) and the Mastermorphix (a tetrahedron). All in Square cubes keep their shape. Rectangular cubes that
   change theirs stay with the rectangular ones.
 - Mirror Cubes, 3x3 (asked for with photos) and 4x4 (`mirror-4x4`; same outer layers, an assumption): plain cubes inside, all silver, its pieces of unlike sizes. The thicknesses (`THICK` in `src/sim/mirror.ts`) are read from the photo:
   no measurements were found. The grey of a side depends on the way it faces, also in mid-turn, or the shape could not be seen.
@@ -113,6 +125,27 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
   Solve (the user's choice): on the 3x3 the library's solver for the pieces, then steps that undo the centres' twist: four stored algorithms
   (`FIXES`, found by a search over commutators here), held each of the 24 ways; every one of the 2048 twists is undone in 40 steps or fewer
   (about 27). The 4x4 retraces.
+- Crazy 3x3 and Crazy 4x4 (`crazy-3x3`, `crazy-4x4`; the user's names, with photos, 2026-12-24), in Square cubes: a circle on every face (radius 1.3
+  and 1.65 blocks, read from the photos). As on jaapsch.net/puzzles/crazy444.htm, a part inside a circle moves as if one layer deeper: a turn of a side
+  leaves its own circle (the user's choice for the 4x4), its edge parts follow the hidden centres (3x3) or an inner slice (4x4), its corner parts the edges
+  behind them (`src/sim/crazy.ts`; places and turns through `arrange` in `box.ts`). Random turns, Solve retraces.
+  Both turn freely: the 3x3 has its sides and the middle slices M, E and S (M is x' R L', as on a 3x3), the 4x4 its sides and inner slices. A bundled
+  white-red-blue corner on the 3x3, which limited its turns, was dropped at the user's wish (2026-12-24): do not add it back unasked.
+- Egg Skewb (`egg-skewb`, the user's wish with photos of Meffert's Challenge eggs, 2026-12-24), in Shape shifters (the user's choice: it changes
+  shape when scrambled): the library's Skewb pieces, turns, real scrambles and fast solver; only the form is made here (`src/sim/egg.ts`). An egg,
+  upright, one colour (silver, shining as the Mirror Cubes do), cut by the Skewb's four planes through the middle; each piece carries its own part of
+  the shell, so a corner turn leaves it no longer an egg. The proportions (`EGG`: width 0.73 of the height, the top a little narrower) are read from
+  the photos: no measurements were found. Each piece's rotation is followed from home through the library's turns, so the twist of the centres shows.
+  So it has a definition of its own, `egg_skewb`, by which `looksLike` counts the centres' twist, and it is solved only upright (turned about its
+  upright axis). Solve (a bug the user found): the library's Skewb solver for the pieces, which leaves centres turned by half turns, then a stored fix
+  (`centreFixes`: 32 ways, from five centre-only algorithms in `CENTRE_TURNS`).
+  It carries a "Skewb variation" tag (`variantOf` in `puzzles.ts`, the user's choice): a chip under its name on its tile and in the strip, and beside the title on its page, a link there to the Skewb.
+- Mastermorphix (`mastermorphix-3x3`, the user's wish with photos, 2026-12-24), in Shape shifters, tagged "Arrow Cube variation" (the user's choice): a 3x3
+  cut as a tetrahedron with bulging faces, its corners at four corners of the cube. The Arrow Cube's pieces, turns, real scrambles and Solve (the
+  library's 3x3 solver, then the centres' fix), as a centre's twist shows in its shape; only the form is made here (`src/sim/morphix.ts`). Each face is
+  part of a ball through its three corners (`BULGE`: its middle half as far out as a corner, read from the photo; no measurements were found). A cut through
+  a piece shows the colour of the face above it, darker. The library's flat-faced one, in Pyramids, keeps its id `mastermorphix` (its times) and is named
+  **Flatmorphix** (the user asked for both, each a single word).
 - Gear Cube, asked for by the user, with its real mechanism: a side makes half turns only, the opposite side stays, the middle layer follows by a quarter, and its four edges
   roll as gears and end 60 degrees further (jaapsch.net/puzzles/gearcube.htm; the 60 from a search result, checked by its 41472 positions). 20 teeth around a side to 6 on an edge is an
   assumption: no source was found. Solve looks through all positions, so it finds the shortest way.
@@ -139,13 +172,13 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - Under the pointer a puzzle's picture is a scrambled one, also in the strip below a cube (`src/ui/pictures.ts`), the user's wish. Loaded when the pointer comes to its list; not on devices without hover. Square-1 and Gear Cube get a longer one there (the user's wish, 2026-12-23): a challenge of 50 turns (`LONG` in `make-pictures.mjs`), as their usual scramble left them almost unmixed.
 - The group tabs are small plain text, all in sight: beside the title from 80rem, below it on narrower windows, in two rows up to 61rem. The user found boxes that ran off the edge too crowded.
 - Turns are shown at 4x the library's speed, without a choice, by the user's wish: do not add the speed box back unasked.
-- 78 puzzles in 9 groups. Real scrambles where cubing.js makes them, otherwise random turns, labelled so. It can draw 18
+- 82 puzzles in 9 groups. Real scrambles where cubing.js makes them, otherwise random turns, labelled so. It can draw 18
   more, which the user had removed: 8x8 and larger cubes, Royal and Emperor Pyraminx and Tetraminx, Teraminx to Yottaminx.
   Do not add them back.
 - No pages for the user's own puzzles and no export or import of times: the user found them not useful. So clearing the browser's
   data erases the times and the challenge progress. Times saved for such pages (`c:<name>`) stay stored, unseen. (Sharing one scramble by link, 2026-12-21, is the only export.)
 - The simulator is centred on a wide page (`.cube`, the user's wish, 2026-12-23).
-- Each cube page ends with small pictures of its group, and Previous and Next through all 78.
+- Each cube page ends with small pictures of its group, and Previous and Next through all 82.
 - Casual timer: +2 and DNF by hand; the 15-second inspection is a setting, off at first.
 - English only (Chinese was built, then removed at the user's request).
 - "Coach" in the title is gold, as in ShotCoach. The title and the group tabs stay in sight on every page.
@@ -164,7 +197,7 @@ CubeCoach: a site for Rubik's cubes and other twisty puzzles. It is a tool on ho
 - Deploy: `vercel --prod --scope mo-hi-puppyhood` from this folder. The hub proxies to `cubecoach-ten.vercel.app`.
   Vercel runs the tests too. `engines` in `package.json` keeps it below Node 25, where jsdom's `localStorage` breaks.
 - `npm run dev`; `npm test`; `npm run build` (type check, tests, then Vite, so a photo with metadata stops the build).
-- `npm run e2e`: build, then drive it in headless Chrome under `/cubecoach/`, four browsers at once for the 78 pages (each also makes a
+- `npm run e2e`: build, then drive it in headless Chrome under `/cubecoach/`, four browsers at once for the 82 pages (each also makes a
   challenge of two turns and copies its link).
   `SHOTS=<folder>` saves screenshots.
 - `npm run pictures`: redraws the puzzle pictures from the simulator, solved and newly scrambled (`src/assets/scrambled/`, shown under the pointer) (`-- <id> <id>` for some). Run `npm run build` afterwards.
@@ -178,12 +211,12 @@ Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
   (steps and position), `solve.ts` (applies each solver answer and checks it before showing it), `solver.worker.ts` (the
   general search, in a worker that is stopped at the time limit), `drag.ts` (which turns move a sticker, and in which direction
   on the screen; worked out from the puzzle's geometry, not per puzzle), `square1.ts` (the form of Square-1 in space, and blocked slices, which cubing.js does not check),
-  `redi.ts` and `void.ts` (the forms of Redi Cube and Void Cube, on what they share, `blocks.ts`), `mirror.ts` (the form of the Mirror Cubes, which changes), `arrows.ts` (the Arrow Cubes: centre twists, arrows, form, and the 3x3's centre fix), `gear.ts` (the whole Gear Cube: pieces, turns, form and search), `slabs.ts` (the 3x3x9 Cube: the same, and its scramble).
+  `redi.ts` and `void.ts` (the forms of Redi Cube and Void Cube, on what they share, `blocks.ts`), `mirror.ts` (the form of the Mirror Cubes, which changes), `arrows.ts` (the Arrow Cubes: centre twists, arrows, form, and the 3x3's centre fix), `gear.ts` (the whole Gear Cube: pieces, turns, form and search), `egg.ts` (the form of the Egg Skewb, and its centres' fix after the Skewb solver), `morphix.ts` (the form of the Mastermorphix), `crazy.ts` (the Crazy cubes: places, turns and form), `marks.ts` (following marked pieces), `slabs.ts` (the 3x3x9 Cube: the same, and its scramble).
 - `src/ui/home.ts`: the main page. `src/ui/timer-page.ts`: the timer (`#/timer/<id>`), around `timer.ts`, which can show `scrambled.ts`
   (the locked scrambled puzzle; it makes its player with the simulator's `makePlayer`, so both draw every puzzle alike). `src/ui/cube.ts`: a cube's page
   (`#/collection/<id>?s=…`, and `shareLink`): `simulator.ts` (also challenge mode and Share link),
-  `dragging.ts` (pointer events and arrows), `box-view.ts` (draws the rectangular cubes, Square-1, Redi Cube, Void Cube, Mirror Cube, Gear Cube and 3x3x9 Cube with three.js),
-  and the strip of nearby puzzles. `src/ui/backup.ts`: only the warning about unreadable times.
+  `dragging.ts` (pointer events and arrows), `box-view.ts` (draws the rectangular cubes, Square-1, Redi Cube, Void Cube, Mirror Cube, Gear Cube, Egg Skewb, Mastermorphix and 3x3x9 Cube with three.js),
+  and the strip of nearby puzzles. `src/ui/markers.ts`: the marked pieces drawn over the views. `src/ui/backup.ts`: only the warning about unreadable times.
 - Keys: on the timer page space is the timer's, and it claims every key while it runs. The scrambled puzzle there takes no keys; dragging it only turns the view. On a cube page left and right arrows step the simulator.
 - `src/text.ts` holds the interface text; `src/ui/` the pages.
 
@@ -202,7 +235,7 @@ Vite + TypeScript, no framework, hash routes. Shares no code with sibling apps.
 - The library's player can only recolour a fixed shape. For a box it gets nothing to show, and `box-view.ts` replaces `onPositionChange` of the 3D
   object in its scene. That may change with `cubing`.
 - **Scrambles break easily in the build only.** cubing.js's worker must not load the page's entry chunk; see
-  `vite.config.ts`. So load `cubing/*` with `await import()`, never at the top of a file the page starts with. After touching it, Vite or `cubing`, run `npm run e2e`, which checks all 78 puzzles.
+  `vite.config.ts`. So load `cubing/*` with `await import()`, never at the top of a file the page starts with. After touching it, Vite or `cubing`, run `npm run e2e`, which checks all 82 puzzles.
 - cubing.js has fast solvers for 3x3, 2x2, Pyraminx, Skewb and Megaminx (about 160 steps) only. Its general search
   (`solver: 'general'`) passed 20 of 20 random positions on 8 small puzzles. It failed on Redi Cube, and timed out on the
   others, so those retrace. It can run without end: always stop its worker.

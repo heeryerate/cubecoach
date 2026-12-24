@@ -10,7 +10,7 @@ export type Point = readonly [number, number];
 /** Where a point of the puzzle is drawn. */
 export type Project = (p: Vec) => Point;
 
-export interface Facet { orbit: string; ord: number; ori: number; outline: Vec[]; centre: Vec; normal: Vec; /** Of a box: the block it belongs to. */ cell?: Vec }
+export interface Facet { orbit: string; ord: number; ori: number; outline: Vec[]; centre: Vec; normal: Vec; /** Of a box: the block it belongs to. */ cell?: Vec; /** Where pieces are followed by places (boxes, Crazy cubes, 3x3x9): the place it is. */ place?: number }
 export interface Grip {
   step: string;
   back: string;

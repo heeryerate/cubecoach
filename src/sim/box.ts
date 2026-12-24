@@ -2,6 +2,7 @@ import type { KPattern, KPuzzleDefinition, KTransformationData } from 'cubing/kp
 import type { PuzzleGeometry, StickerDat } from 'cubing/puzzle-geometry';
 import type { Turns } from '../puzzles';
 import type { Facet, Grip, Solid, Vec } from './drag';
+import { placeKind, type Kind } from './marks';
 
 // Every box of a x b x c blocks, up to 7 each way. cubing.js can only cut regular solids, so these are made here.
 //
@@ -178,7 +179,7 @@ function make(size: Size, keep: boolean): Box {
 }
 
 /** Something that shows a colour, or what stands for none, and passes it on when turned. */
-export interface Shower { home: number; orbit?: string; ord: number }
+export interface Shower { home: number; orbit?: string; ord: number; /** Turns take it elsewhere, though it may have no orbit, as all its group look alike. */ moves?: boolean }
 /** The library's definition for places and turns. Each turn gives for each place the one whose content comes there. Also says on each place where it went. */
 export function arrange(name: string, places: Shower[], turns: { name: string; from: number[] }[]): { definition: KPuzzleDefinition; orbits: Map<string, number[]> } {
   // Places that can exchange their contents belong together.
@@ -191,6 +192,7 @@ export function arrange(name: string, places: Shower[], turns: { name: string; f
   const definition: KPuzzleDefinition = { name, orbits: [], defaultPattern: {}, moves: {} }, orbits = new Map<string, number[]>();
   const moves: Record<string, KTransformationData> = Object.fromEntries(turns.map((t) => [t.name, {}]));
   for (const own of together.values()) {
+    if (own.length > 1) for (const i of own) places[i]!.moves = true;
     if (new Set(own.map((i) => places[i]!.home)).size === 1) continue; // always the same
     const orbit = `PLACES${orbits.size + 1}`, still = own.map(() => 0);
     own.forEach((i, n) => { places[i]!.orbit = orbit; places[i]!.ord = n; });
@@ -280,7 +282,7 @@ export function boxSolid(model: Box, pattern: KPattern): Solid {
   const facets = model.places.flatMap((p, i): Facet[] => {
     if (shown[i] === NOTHING || (p.beyond !== undefined && shown[p.beyond] !== NOTHING)) return [];
     const normal = along(p.face.axis, p.face.sign), centre = plus(p.cell, normal).map((n) => n * model.unit) as unknown as Vec;
-    return [{ orbit: p.orbit ?? '', ord: p.ord, ori: 0, outline: corners(model, p), centre, normal, cell: p.cell }];
+    return [{ orbit: p.orbit ?? '', ord: p.ord, ori: 0, outline: corners(model, p), centre, normal, cell: p.cell, place: i }];
   });
   const grips = groupsNow(model, shown).map(({ step, face, half, moves }): Grip => ({
     step, back: half ? step : `${step}'`, axis: along(face.axis, face.sign), angle: -(half ? Math.PI : Math.PI / 2), size: 1, moves: (f) => moves(f.cell!),
@@ -324,3 +326,6 @@ export function box(size: Size, keep = false) {
     svg: async (): Promise<string> => { throw new Error('a box has no flat drawing'); },
   };
 }
+
+/** For marking pieces (sim/marks.ts): a block is the six places of its cell, marked by a tap on a coloured side, not on an inner one. */
+export const boxKind = (model: Box): Kind => placeKind(model.places, (i) => String(Math.floor(i / 6)), (i, pattern) => look(model, pattern)[i] !== PLASTIC);

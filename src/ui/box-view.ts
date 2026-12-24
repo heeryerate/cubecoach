@@ -4,6 +4,9 @@ import type { TwistyPlayer } from 'cubing/twisty';
 import { boxModel, COLORS, corners, look, NOTHING, PLASTIC, type Size } from '../sim/box';
 import type { Vec } from '../sim/drag';
 import type { Motion } from '../sim/blocks';
+import { crazySides, cutsFor, motionOf as crazyMotion } from '../sim/crazy';
+import { eggSides, motionOf as eggMotion } from '../sim/egg';
+import { morphixSides, motionOf as morphixMotion } from '../sim/morphix';
 import { gearParts } from '../sim/gear';
 import { mirrorSides, motionOf as mirrorMotion } from '../sim/mirror';
 import { motionOf as rediMotion, rediSides } from '../sim/redi';
@@ -89,6 +92,33 @@ export const mirrorDrawing = (edge: number): Drawing => ({
     return twoParts(of(false), of(true), mirrorMotion(turn));
   },
 });
+/** A circle on every face: each part in black wedges, the colour on them inset; and black across the cut while a layer turns. */
+export const crazyDrawing: Drawing = {
+  parts(pattern, turn) {
+    const all = crazySides(pattern, turn), cuts = cutsFor(pattern, turn), black = (outline: Vec[]): Side => ({ outline, sticker: [], color: BARE });
+    const of = (moving: boolean) => [...all.filter((s) => s.turning === moving).flatMap(({ pieces, shows }) =>
+      pieces.map(({ outline, sticker }): Side => ({ outline, sticker, color: colorOf(shows) }))), ...(moving ? cuts.moving : cuts.staying).map(black)];
+    return twoParts(of(false), of(true), crazyMotion(turn, pattern));
+  },
+};
+/** One colour, silver, over black that shows in the grooves and inside. */
+export const eggDrawing: Drawing = {
+  parts(pattern, turn) {
+    const all = eggSides(pattern), of = (moving: boolean) => all.filter((s) => s.turns.includes(turn) === moving).map(({ outline, normal, sticker, silver }): Side =>
+      ({ outline, sticker: silver, color: BARE, shine: sticker ? normal : undefined }));
+    return twoParts(of(false), of(true), eggMotion(turn, pattern));
+  },
+};
+/** A colour as a cut through the piece shows it, darker than its outside. */
+const darker = (hex: string) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * .72).toString(16).padStart(2, '0')).join('')}`;
+/** The Mastermorphix: its shell in its four colours over black, its cuts in darker ones. */
+export const morphixDrawing: Drawing = {
+  parts(pattern, turn) {
+    const all = morphixSides(pattern), of = (moving: boolean) => all.filter((s) => s.turns.includes(turn) === moving).map(({ outline, sticker, colour, shell }): Side =>
+      ({ outline, sticker, color: shell ? COLORS[colour]! : darker(COLORS[colour]!) }));
+    return twoParts(of(false), of(true), morphixMotion(turn, pattern));
+  },
+};
 /** The arrow on a sticker: a shaft and a head, `size` times half the block's width long either way from its middle. */
 function arrowMarks(outline: readonly Vec[], normal: Vec, way: Vec, size: number): Vec[][] {
   const middle = [0, 1, 2].map((i) => outline.reduce((n, p) => n + p[i]!, 0) / outline.length);

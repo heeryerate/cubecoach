@@ -5,7 +5,7 @@ import { kpuzzleFor } from '../sim/kpuzzle';
 import { invert, steps } from '../sim/session';
 import { canTurnSlab, slabScramble } from '../sim/slabs';
 import { isSolved } from '../sim/solve';
-import { canSlice, square1Solid } from '../sim/square1';
+import { canSlice, isFlip, square1Solid } from '../sim/square1';
 import { halfTurns, randomBoxTurns, randomTurns, turnsOf } from '../sim/turns';
 import { loadSearch } from './search';
 
@@ -68,7 +68,7 @@ export async function challengeScramble(puzzle: PuzzleType, n: number): Promise<
   const kpuzzle = await kpuzzleFor(puzzle), turns = turnsOf(puzzle, kpuzzle), half = halfTurns(turns, kpuzzle);
   const make = puzzle.box ? () => randomBoxTurns(puzzle, kpuzzle, Math.random, n)
     : puzzle.id === 'square1' ? () => randomLegal(kpuzzle, n, (p) =>
-      square1Solid(p).grips.flatMap((g) => [g.step, g.back]).filter((m, i, all) => all.indexOf(m) === i && (m !== '/' || canSlice(p))))
+      square1Solid(p).grips.flatMap((g) => [g.step, g.back]).filter((m, i, all) => all.indexOf(m) === i && (!isFlip(m) || canSlice(p))))
     : puzzle.id === 'cubic-3x3x9' ? () => randomLegal(kpuzzle, n, (p) =>
       [...turns.main, ...turns.inner!].flatMap((m) => [m, invert(m, half)]).filter((m) => canTurnSlab(p, m)))
     : () => randomTurns(turns, half, Math.random, n);
@@ -87,7 +87,7 @@ export async function fits(puzzle: PuzzleType, scramble: string): Promise<boolea
   try {
     for (const step of list) {
       if (model && !canTurn(model, pattern, step)) return false;
-      if (puzzle.id === 'square1' && step === '/' && !canSlice(pattern)) return false;
+      if (puzzle.id === 'square1' && isFlip(step) && !canSlice(pattern)) return false;
       if (puzzle.id === 'cubic-3x3x9' && !canTurnSlab(pattern, step)) return false;
       pattern = pattern.applyAlg(step);
     }

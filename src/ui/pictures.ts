@@ -1,4 +1,5 @@
-import type { PuzzleType } from '../puzzles';
+import { puzzleById, type PuzzleType } from '../puzzles';
+import { t } from '../text';
 import { h } from './dom';
 
 const files = import.meta.glob<string>('../assets/puzzles/*.webp', { eager: true, import: 'default' });
@@ -15,6 +16,12 @@ function addScrambled(link: HTMLAnchorElement): void {
 }
 
 /** A link to a puzzle's page: its picture and name. Pictures load when they come near the screen, the scrambled ones when the pointer comes to their list. */
+/** "Skewb variation", small, on the tile of a puzzle that is one; a link to that puzzle where it is not already inside one. */
+export function variantTag(of: string, link = false): HTMLElement {
+  const text = t('variantOf', { name: puzzleById(of)?.name ?? of });
+  return link ? h('a', { class: 'tag', href: `#/collection/${of}` }, text) : h('span', { class: 'tag' }, text);
+}
+
 export function puzzleLink(p: PuzzleType, ...more: HTMLElement[]): HTMLAnchorElement {
   const near = () => {
     if (!matchMedia('(hover: hover)').matches) return;
@@ -23,6 +30,6 @@ export function puzzleLink(p: PuzzleType, ...more: HTMLElement[]): HTMLAnchorEle
   };
   const link = h('a', { href: `#/collection/${p.id}`, 'data-id': p.id, onpointerenter: near, onfocus: near },
     h('span', { class: 'picture' }, picture(files[`../assets/puzzles/${p.id}.webp`], { loading: 'lazy' })),
-    h('b', {}, p.name), ...more);
+    h('b', {}, p.name), ...(p.variantOf ? [variantTag(p.variantOf)] : []), ...more);
   return link;
 }

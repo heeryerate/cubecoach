@@ -3,6 +3,9 @@ import type { PuzzleGeometry } from 'cubing/puzzle-geometry';
 import type { PuzzleType } from '../puzzles';
 import { arrowCube } from './arrows';
 import { box } from './box';
+import { crazyCube } from './crazy';
+import { eggSkewb } from './egg';
+import { mastermorphix } from './morphix';
 import { gearCube } from './gear';
 import { mirrorCube } from './mirror';
 import { redi } from './redi';
@@ -23,7 +26,7 @@ export function kpuzzleFor(type: PuzzleType): Promise<KPuzzle> {
   return k;
 }
 
-/** Boxes, and the forms of Square-1, Redi Cube, Void Cube, the Mirror Cubes and the Arrow Cubes, and the whole Gear Cube and 3x3x9 Cube, are made here. They join the library's own table, where its player looks them up. */
+/** Boxes, and the forms of Square-1, Redi Cube, Void Cube, the Mirror Cubes, the Arrow Cubes and the Egg Skewb, and the whole Gear Cube and 3x3x9 Cube, are made here. They join the library's own table, where its player looks them up. */
 async function loaderOf(type: PuzzleType) {
   const { puzzles } = await import('cubing/puzzles');
   if (type.box) puzzles[type.model!] ??= box(type.box, type.keepsShape);
@@ -34,6 +37,10 @@ async function loaderOf(type: PuzzleType) {
   if (type.id === 'mirror-4x4') puzzles[type.model!] ??= mirrorCube(puzzles['4x4x4']!, 4);
   if (type.id === 'arrow-cube') puzzles[type.model!] ??= arrowCube(puzzles['3x3x3']!, 3);
   if (type.id === 'arrow-4x4') puzzles[type.model!] ??= arrowCube(puzzles['4x4x4']!, 4);
+  if (type.id === 'crazy-3x3') puzzles[type.model!] ??= crazyCube(3);
+  if (type.id === 'crazy-4x4') puzzles[type.model!] ??= crazyCube(4);
+  if (type.id === 'egg-skewb') puzzles[type.model!] ??= eggSkewb(puzzles['skewb']!);
+  if (type.id === 'mastermorphix-3x3') puzzles[type.model!] ??= mastermorphix(puzzles['arrow_cube_3'] ??= arrowCube(puzzles['3x3x3']!, 3), puzzles['3x3x3']!);
   if (type.id === 'gear-cube') puzzles[type.model!] ??= gearCube();
   if (type.id === 'cubic-3x3x9') puzzles[type.model!] ??= slabCube();
   return puzzles[type.model!]!;

@@ -19,7 +19,9 @@ const END = '.', ESCAPE = '*';
  * character; `names`: the library's move names. Then steps the scrambles write in other ways (wide turns `3Rw`, Pyraminx `U`,
  * Clock `UR3+`, Square-1 pairs, rotations).
  */
-export function stepList(first: readonly string[], names: readonly string[], puzzleId: string): string[] {
+export function stepList(first: readonly string[], allNames: readonly string[], puzzleId: string): string[] {
+  // Square-1's left flip came after links were shared: it comes last, so the places before it stay as they were.
+  const names = allNames.filter((n) => n !== '_LSLASH_');
   const own = new Set<string>();
   for (const name of first) for (const end of ENDINGS) own.add(name + end);
   const more = new Set<string>();
@@ -41,7 +43,8 @@ export function stepList(first: readonly string[], names: readonly string[], puz
     for (let a = -11; a <= 11; a++) for (let b = -11; b <= 11; b++) more.add(`(${a}, ${b})`);
     for (let k = 3; k <= 11; k++) { more.add(`E${k}`); more.add(`E${k}'`); } // the middle layer, as a drag writes it
   }
-  return [...[...own].sort(), ...[...more].filter((s) => !own.has(s)).sort()];
+  const list = [...[...own].sort(), ...[...more].filter((s) => !own.has(s)).sort()];
+  return allNames.includes('_LSLASH_') ? [...list, '_LSLASH_'] : list;
 }
 
 /** The same step written alike: a Square-1 pair with one space. */

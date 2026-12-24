@@ -2,6 +2,7 @@ import type { KPattern, KPuzzle } from 'cubing/kpuzzle';
 import { HALF, WAYS, type Motion } from './blocks';
 import { along, arrange, COLORS_BY_WAY, emptyGeometry, look, NOTHING, PLASTIC, rotate, type Axis } from './box';
 import type { Facet, Grip, Solid, Vec } from './drag';
+import { placeKind, type Kind } from './marks';
 
 // The 3x3x9 in the shape of a cube: nine thin layers, together as high as it is wide.
 //
@@ -16,7 +17,7 @@ const THREE = [-1, 0, 1], AXES = [0, 1, 2] as const;
 const axisOf = (face: string) => WAYS[face]!.findIndex((n) => n !== 0) as Axis, signOf = (face: string) => Math.sign(WAYS[face]![axisOf(face)]!);
 
 /** A side of a slab that may be there. `stack` is the axis its stack stands along. */
-interface Place { centre: Vec; stack: Axis; face: string; home: number; orbit?: string; ord: number }
+export interface Place { centre: Vec; stack: Axis; face: string; home: number; orbit?: string; ord: number }
 /** A turn: the slabs between `lo` and `hi` along the axis of a face, clockwise. A `thin` one needs all stacks of its third along that axis. */
 export interface Slice { name: string; face: string; axis: Axis; lo: number; hi: number; thin: boolean }
 
@@ -39,7 +40,7 @@ const reach = (stack: Axis, axis: Axis) => (stack === axis ? .5 : 1.5);
 const plane = ({ centre, stack, face }: Place) => centre[axisOf(face)]! + signOf(face) * reach(stack, axisOf(face));
 const moves = (s: Slice, centre: Vec) => centre[s.axis]! > s.lo && centre[s.axis]! < s.hi;
 
-const places: Place[] = THREE.flatMap((x) => THREE.flatMap((y) => THREE.flatMap((z) => AXES.flatMap((stack) => THREE.flatMap((k) => FACES.map((face, color): Place => {
+export const places: Place[] = THREE.flatMap((x) => THREE.flatMap((y) => THREE.flatMap((z) => AXES.flatMap((stack) => THREE.flatMap((k) => FACES.map((face, color): Place => {
   const centre = [x, y, z].map((n, i) => 3 * n + (i === stack ? k : 0)) as unknown as Vec, place: Place = { centre, stack, face, home: NOTHING, ord: -1 };
   if (stack === 1) place.home = Math.abs(plane(place)) === EDGE ? color : PLASTIC; // solved, all stacks stand upright
   return place;
@@ -103,7 +104,7 @@ export function slabSides(pattern: KPattern, turn = ''): SlabSide[] {
     const middle = [...p.centre];
     middle[axisOf(p.face)] = at;
     return [{ orbit: p.orbit ?? '', ord: p.ord, ori: 0, outline: corners(p, at), sticker: corners(p, at, .09, .16, .015), centre: middle.map((n) => n * UNIT) as unknown as Vec,
-      normal: WAYS[p.face]!, cell: p.centre, stack: p.stack, shows: shown[i]!, turning: !!slice && moves(slice, p.centre) }];
+      normal: WAYS[p.face]!, cell: p.centre, place: i, stack: p.stack, shows: shown[i]!, turning: !!slice && moves(slice, p.centre) }];
   });
 }
 
@@ -143,3 +144,6 @@ export function slabCube() {
     svg: async (): Promise<string> => { throw new Error('a 3x3x9 cube has no flat drawing'); },
   };
 }
+
+/** For marking pieces (sim/marks.ts): a slab is the sides with its middle and its stack's way. */
+export const slabKind: Kind = placeKind(places, (i) => `${places[i]!.centre.join()} ${places[i]!.stack}`);
