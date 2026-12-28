@@ -48,7 +48,7 @@ export function projections(views: View[], base: Element): Projection[] {
 }
 
 /** The facet drawn at a point, in whichever view is there (the one on top where they overlap), and how that view draws. */
-export function facetUnder(views: View[], base: Element, solid: Solid, [x, y]: Point): { facet: Facet; view: Projection } | undefined {
+export function facetUnder(views: View[], base: Element, solid: Solid, [x, y]: Point): { facet: Facet; view: Projection; at: Vec } | undefined {
   for (const view of projections(views, base).reverse()) {
     const { box: { left, top, width, height }, camera, eye, project } = view;
     if (x < left || y < top || x >= left + width || y >= top + height) continue;
@@ -56,7 +56,10 @@ export function facetUnder(views: View[], base: Element, solid: Solid, [x, y]: P
       [(x - left) / width * 2 - 1, 1 - (y - top) / height * 2, 1, 1])); // a far point under the pointer
     const ray: Vec = [p! / w! - eye[0], q! / w! - eye[1], r3! / w! - eye[2]];
     const facet = facetAt(solid, project, eye, [x, y], ray);
-    return facet && { facet, view };
+    if (!facet) return undefined;
+    const far = (facet.normal[0] * (facet.centre[0] - eye[0]) + facet.normal[1] * (facet.centre[1] - eye[1]) + facet.normal[2] * (facet.centre[2] - eye[2])) /
+      (facet.normal[0] * ray[0] + facet.normal[1] * ray[1] + facet.normal[2] * ray[2]);
+    return { facet, view, at: [0, 1, 2].map((i) => eye[i]! + ray[i]! * far) as unknown as Vec }; // where the ray meets the sticker
   }
   return undefined;
 }
@@ -66,7 +69,7 @@ export function solidHold(player: TwistyPlayer, views: View[], solidNow: () => S
   return (at) => {
     const solid = solidNow(), found = facetUnder(views, player, solid, at);
     if (!found) return undefined;
-    const { facet, view: { project } } = found, arrows = arrowsFor(solid, facet, project);
+    const { facet, view: { project }, at: pressed } = found, arrows = arrowsFor(solid, facet, project, pressed);
     return arrows.length ? { outline: facet.outline.map(project), from: project(facet.centre), arrows } : undefined;
   };
 }

@@ -201,8 +201,8 @@ describe('boxes', () => {
     }
     const k = await kpuzzleFor(puzzleById('3x4x5')!), model = boxModel([3, 4, 5]), possible = (p: Parameters<typeof canTurn>[1], step: string) => canTurn(model, p, step);
     // An answer with an impossible turn is refused, even if it would lead to the solved box.
-    expect((await solve(k, fresh(['R']), { find: async () => "U2 U2 R'", possible })).kind).toBe('retrace');
-    expect((await solve(k, fresh(['R']), { find: async () => "Uw2 Uw2 R'", possible })).kind).toBe('computer');
+    expect(await solve(k, fresh(['R']), { find: async () => "U2 U2 R'", possible })).toBeUndefined();
+    expect(await solve(k, fresh(['R']), { find: async () => "Uw2 Uw2 R'", possible })).toEqual({ steps: ['Uw2', 'Uw2', "R'"] });
   });
 
   it('have a solver only where its search was measured to be dependable', () => {

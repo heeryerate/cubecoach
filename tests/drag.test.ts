@@ -71,6 +71,19 @@ describe('turning by dragging', () => {
     }
   });
 
+  it('a Skewb centre: pressed towards each of its corners, every turn that moves it can be dragged', async () => {
+    const { solid: skewb } = await solid('skewb');
+    const view = camera(32, 30);
+    for (const f of skewb.facets.filter((x) => x.orbit.startsWith('CENTER'))) {
+      const moving = skewb.grips.filter((g) => g.moves(f)).flatMap((g) => [g.step, g.back]), reached = new Set<string>();
+      for (const corner of f.outline) { // a point between the middle and one corner of the sticker
+        const at = f.centre.map((n, i) => n + (corner[i]! - n) * .6) as unknown as Vec;
+        for (const a of arrowsFor(skewb, f, view.project, at)) reached.add(a.step);
+      }
+      expect([...reached].sort(), `${f.orbit} ${f.ord}`).toEqual([...new Set(moving)].sort());
+    }
+  });
+
   it('a cube: the corner above the right hand turns with R and with the top', async () => {
     const { solid: cube } = await solid('333');
     const view = camera(32, 30);

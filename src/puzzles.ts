@@ -25,7 +25,7 @@ export interface PuzzleType {
   scrambleLength?: number;
   /** Left out where the turns can be read from the puzzle: see sim/turns.ts. */
   turns?: Turns;
-  /** `own`: cubing.js has a fast solver for it. `general`: its search finds short solutions. The others retrace. */
+  /** `own`: cubing.js has a fast solver for it. `general`: its search finds short solutions. The others have no Solve. */
   solver?: 'own' | 'general';
   /** The library draws it flat, with all sides already in view. */
   flat?: boolean;

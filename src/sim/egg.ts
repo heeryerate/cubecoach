@@ -12,13 +12,24 @@ import { side, type Side } from './square1';
 // The whole surface is the shell of each piece seen from the middle: in a direction u inside a slot's region, the piece there reaches as far as the egg
 // does in the direction it had at home.
 
-/** The egg, as read from the user's photos (no measurements were found): upright, its width 0.73 of its height, the top end a little narrower. */
-export const EGG = { width: .73, narrower: .06 };
+/** The egg: upright, small end up, broad end down (the user's wish, 2026-12-24: an ellipsoid looked too even). With the height y from -1 to 1, the girth's
+ *  radius is width · sqrt(1 - y²) · (1 - taper · y). Chosen by eye, close to a hen's egg: no measurements of the puzzle were found. */
+export const EGG = { width: .75, taper: .22 };
+const girth = (y: number) => (Math.abs(y) >= 1 ? 0 : EGG.width * Math.sqrt(1 - y * y) * (1 - EGG.taper * y));
+/** How far the egg of height 2 reaches along the unit vector u: it is convex, so the inside along u is one stretch from the middle. */
+function along(u: Vec): number {
+  const across = Math.hypot(u[0], u[2]);
+  let lo = 0, hi = 1.5;
+  for (let i = 0; i < 44; i++) {
+    const t = (lo + hi) / 2;
+    if (t * across <= girth(t * u[1])) lo = t; else hi = t;
+  }
+  return lo;
+}
 /** Scaled so that its farthest point, which can come to any place, is as far out as a corner of the library's cubes. */
-const SCALE = RADIUS / (1 + EGG.narrower);
+const SCALE = RADIUS / Math.max(...Array.from({ length: 721 }, (_, i) => { const a = Math.PI * i / 720; return along([Math.sin(a), Math.cos(a), 0]); }));
 /** How far the egg reaches in the direction u, a unit vector. */
-export const eggRadius = (u: Vec): number =>
-  SCALE * (1 - EGG.narrower * u[1]) / Math.sqrt((u[0] * u[0] + u[2] * u[2]) / (EGG.width * EGG.width) + u[1] * u[1]);
+export const eggRadius = (u: Vec): number => SCALE * along(u);
 
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

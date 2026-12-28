@@ -24,8 +24,8 @@ describe('session', () => {
     s = goTo(s, 1);
     expect(applied(s)).toEqual(['F', 'R']);
     expect(turn(s, 'B').moves).toEqual(['R', 'B']);
-    const solved = withSolution(s, ["R'", "F'"], 'retrace');
-    expect(solved).toMatchObject({ moves: ['R', "R'", "F'"], pos: 1, solution: { from: 1, kind: 'retrace' } });
+    const solved = withSolution(s, ["R'", "F'"]);
+    expect(solved).toMatchObject({ moves: ['R', "R'", "F'"], pos: 1, solution: { from: 1 } });
     expect(turn(solved, 'B').solution).toBeUndefined();
     expect([goTo(s, -1).pos, goTo(s, 99).pos]).toEqual([0, 3]);
   });
@@ -53,9 +53,9 @@ describe('bookmarks', () => {
     expect([back.pos, back.moves, back.scramble]).toEqual([3, ['F', 'L', 'D'], ['R', 'U']]);
   });
   it('keeps a solution that lies after it', () => {
-    const s = withSolution(made('F', 'L'), ["L'", "F'", "U'", "R'"], 'retrace'), at = mark(s);
+    const s = withSolution(made('F', 'L'), ["L'", "F'", "U'", "R'"]), at = mark(s);
     const end = goTo(s, s.moves.length), back = backTo(end, at);
-    expect(back.solution).toEqual({ from: 2, kind: 'retrace' });
+    expect(back.solution).toEqual({ from: 2 });
     expect(back.pos).toBe(2);
   });
   it('can mark the scramble itself', () => {
@@ -73,24 +73,19 @@ describe('bookmarks', () => {
 });
 
 describe('solving', () => {
-  it('retraces a Square-1 whose middle was turned', async () => {
-    const k = await kpuzzle('square1'), s = fresh(steps(`${SCRAMBLES['square1']} E3 / (3, 0) E' (0, 2)`)), found = await solve(k, s);
-    expect(k.defaultPattern().applyAlg([...applied(s), ...found.steps].join(' ')).isIdentical(k.defaultPattern())).toBe(true);
-  });
-  it.each(Object.entries(SCRAMBLES))('retraces %s', async (id, scramble) => {
+  it.each(Object.entries(SCRAMBLES))('gives no solution for %s without a solver, and none when solved', async (id, scramble) => {
     const k = await kpuzzle(id), s = fresh(steps(scramble));
     expect(isSolved(k.defaultPattern().applyAlg(scramble))).toBe(false);
-    const found = await solve(k, s);
-    expect(found.kind).toBe('retrace');
-    expect(isSolved(k.defaultPattern().applyAlg([...applied(s), ...found.steps].join(' ')))).toBe(true);
+    expect(await solve(k, s)).toBeUndefined();
+    expect(await solve(k, fresh([]))).toEqual({ steps: [] });
   });
   it('accepts a right answer, and refuses a wrong, failing or late one', async () => {
     const k = await kpuzzle('333'), s = fresh(['R', 'U']);
     let stopped = false;
-    expect(await solve(k, s, finds(async () => "U' R'"))).toEqual({ steps: ["U'", "R'"], kind: 'computer' });
-    expect(await solve(k, s, finds(async () => "R' U'"))).toEqual({ steps: ["U'", "R'"], kind: 'retrace' });
-    expect((await solve(k, s, finds(async () => { throw new Error('x'); }))).kind).toBe('retrace');
-    expect((await solve(k, s, finds((_, stop) => { stop.addEventListener('abort', () => { stopped = true; }); return new Promise(() => {}); }), 20)).kind).toBe('retrace');
+    expect(await solve(k, s, finds(async () => "U' R'"))).toEqual({ steps: ["U'", "R'"] });
+    expect(await solve(k, s, finds(async () => "R' U'"))).toBeUndefined();
+    expect(await solve(k, s, finds(async () => { throw new Error('x'); }))).toBeUndefined();
+    expect(await solve(k, s, finds((_, stop) => { stop.addEventListener('abort', () => { stopped = true; }); return new Promise(() => {}); }), 20)).toBeUndefined();
     expect(stopped).toBe(true);
   });
   it('brings the centres home before asking the solver', async () => {
@@ -99,7 +94,7 @@ describe('solving', () => {
       expect(p.patternData['CENTERS']!.pieces).toEqual([0, 1, 2, 3, 4, 5]);
       return "R'";
     }));
-    expect(found.kind).toBe('computer');
+    expect(found).toBeDefined();
   });
   it('knows a solved puzzle however it is held, and whatever the twist of its centres', async () => {
     const cube = (await kpuzzle('333')).defaultPattern();
@@ -124,16 +119,15 @@ describe('all 82 puzzles', () => {
     expect(PUZZLES.map((p) => p.group).filter((g, i, all) => g !== all[i - 1])).toEqual([...GROUPS]);
     expect(PUZZLES.filter((p) => p.group === 'others').map((p) => p.id)).toEqual(['clock', 'loopover']);
   });
-  it.each(PUZZLES.map((p) => [p.id, p] as const))('%s: every button turns it and back, and random turns retrace', async (_, type) => {
+  it.each(PUZZLES.map((p) => [p.id, p] as const))('%s: every button turns it and back, and random turns are undone by playing backward', async (_, type) => {
     const k = await kpuzzleFor(type), solved = k.defaultPattern(), turns = turnsOf(type, k), half = halfTurns(turns, k);
     expect(turns.main.length).toBeGreaterThan(0);
     for (const step of Object.values(turns).flat()) {
       expect(solved.applyAlg(step).isIdentical(solved), step).toBe(false);
       expect(solved.applyAlg(step).applyAlg(invert(step, half)).isIdentical(solved), `${step} reversed`).toBe(true);
     }
-    const s = fresh(steps(randomTurns(turns, half)), half), found = await solve(k, s);
-    expect(found.kind).toBe('retrace');
-    expect(solved.applyAlg([...applied(s), ...found.steps].join(' ')).isIdentical(solved)).toBe(true);
+    const s = fresh(steps(randomTurns(turns, half)), half);
+    expect(solved.applyAlg([...applied(s), ...retrace(s)].join(' ')).isIdentical(solved)).toBe(true);
   });
 });
 

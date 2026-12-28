@@ -20,7 +20,7 @@ import { canTurnSlab, slabKind, slabSolid } from '../sim/slabs';
 import { canSlice, isFlip, square1Kind, square1Solid, stepLabel } from '../sim/square1';
 import { solveVoid, voidSolid } from '../sim/void';
 import { halfTurns, turnsOf } from '../sim/turns';
-import { CHALLENGE_TURNS, DONE_AFTER, type Progress, type Store } from '../store';
+import { CHALLENGE_TURNS, DONE_AFTER, SPEEDS, type Progress, type Speed, type Store } from '../store';
 import { challengeScramble, fits, scrambler } from '../timer/scramble';
 import { loadSearch } from '../timer/search';
 import { arrowDrawing, boxDrawing, crazyDrawing, morphixDrawing, drawOwn, eggDrawing, gearDrawing, mirrorDrawing, rediDrawing, slabDrawing, square1Drawing, voidDrawing, type Drawing } from './box-view';
@@ -37,6 +37,7 @@ const NEXT_AFTER = 1500;
 /** Small line drawings, 16 by 16, for the buttons that full screen and phones show as icons only. */
 const ICONS = {
   play: 'M5 2.8v10.4L13 8z',
+  playBack: 'M11 2.8v10.4L3 8z',
   pause: 'M5.5 3v10M10.5 3v10',
   link: 'M6.8 9.2a3 3 0 0 0 4.2 0l2.1-2.1a3 3 0 0 0-4.2-4.2l-.9.9M9.2 6.8a3 3 0 0 0-4.2 0L2.9 8.9a3 3 0 0 0 4.2 4.2l.9-.9',
   bookmark: 'M4 2h8v12l-4-3.2L4 14z',
@@ -214,6 +215,8 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
     })();
     let s: Session = fresh([], half);
     let busy = false, playing = false, reverse = false;
+    /** Which way it plays, and whether what plays is the computer's solution (then Solve reads Pause). */
+    let playWay: 1 | -1 = 1, solving = false;
     let job = 0; // a newer action makes an older answer or animation end irrelevant
     /** Where the scramble came from, for its label. */
     let origin: 'official' | 'random' | 'shared' = 'random';
@@ -241,26 +244,28 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       player.play();
     }
 
-    function stop(): void { playing = false; job++; }
+    function stop(): void { playing = false; solving = false; job++; }
     function forward(then?: () => void): void {
       if (s.pos >= s.moves.length) return;
       const before = applied(s), step = s.moves[s.pos]!;
       s = goTo(s, s.pos + 1);
       picture(before, step, then);
     }
-    function back(): void {
+    function back(then?: () => void): void {
       if (s.pos === 0) return;
       const before = applied(s), step = s.moves[s.pos - 1]!;
       s = goTo(s, s.pos - 1);
-      picture(before, invert(step, half));
+      picture(before, invert(step, half), then);
     }
     function jump(pos: number): void { s = goTo(s, pos); picture(applied(s)); }
-    function playOn(): void {
+    /** Plays from here to the end (`way` 1) or the start (-1), a step at a time, until something else is done. */
+    function playOn(way: 1 | -1 = 1): void {
       const mine = job;
+      playing = true; playWay = way;
       const next = () => {
         if (mine !== job || signal.aborted) return;
-        if (s.pos >= s.moves.length) { playing = false; draw(); return; }
-        forward(next);
+        if (way > 0 ? s.pos >= s.moves.length : s.pos === 0) { playing = false; solving = false; draw(); return; }
+        if (way > 0) forward(next); else back(next);
         draw();
       };
       next();
@@ -299,11 +304,12 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       const found = await solve(kpuzzle, asked, solver);
       if (mine !== job || signal.aborted) return;
       busy = false;
-      if (found.steps.length === 0) say(t('simSolved'));
+      if (!found) say(t('simNoSolution'));
+      else if (found.steps.length === 0) say(t('simSolved'));
       else {
-        s = withSolution(asked, found.steps, found.kind); say('');
+        s = withSolution(asked, found.steps); say('');
         if (challenge) challenge.helped = true;
-        playing = true; playOn();
+        playOn(); solving = true;
       }
       draw();
     }
@@ -370,20 +376,35 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       root.append(h('div', { class: 'turns' }, ...turnButtons.map(([b]) => b), h('label', { class: 'check' }, box, t('reverse'))));
     }
 
-    const prev = withIcon(button(t('simPrev'), back, { id: 'prev' }), 'prev'), next = withIcon(button(t('simNext'), () => forward(), { id: 'next' }), 'next');
+    const prev = withIcon(button(t('simPrev'), () => back(), { id: 'prev' }), 'prev'), next = withIcon(button(t('simNext'), () => forward(), { id: 'next' }), 'next');
+    // Play backward and forward from any step (the user's wish, 2026-12-26: in place of retracing). Each is Pause while it plays its way.
+    const playButton = (way: 1 | -1) => withIcon(h('button', { type: 'button', id: way > 0 ? 'play' : 'play-back', onclick: () => {
+      const was = playing && playWay === way && !solving;
+      stop(); busy = false; say('');
+      if (!was) playOn(way);
+      draw();
+    } }, t(way > 0 ? 'simPlayForward' : 'simPlayBack')), way > 0 ? 'play' : 'playBack');
+    const playBack = playButton(-1), playForward = playButton(1);
+    for (const b of [playBack, playForward]) b.classList.add('icon-only'); // ◀ ▶ everywhere, named on hover
+    // How fast turns are shown, kept on the device: small, with the switches on the picture, so a phone keeps its two rows of buttons.
+    const speedBox = h('select', { id: 'speed', 'aria-label': t('speed'), title: t('speed'), onchange: () => {
+      const speed = Number(speedBox.value) as Speed;
+      player.tempoScale = speed;
+      store?.saveSettings({ speed });
+    } }, ...SPEEDS.map((n) => h('option', { value: String(n) }, `${n}×`))) as HTMLSelectElement;
+    speedBox.value = String(store?.settings().speed ?? 4);
+    player.tempoScale = Number(speedBox.value);
     const count = h('span', { class: 'count', id: 'count' }), countShort = h('span', { class: 'count-short', 'aria-hidden': 'true' });
     let solvedOf: Session | undefined, solvedThen = true;
     const solvedNow = () => {
       if (solvedOf !== s) { solvedOf = s; solvedThen = isSolved(kpuzzle.defaultPattern().applyAlg(applied(s).join(' '))); }
       return solvedThen;
     };
-    /** One button for Solve and Play: Pause while it plays, Play while there are steps to play, Solve when the puzzle is not solved. */
-    const solveMode = (): 'pause' | 'play' | 'solve' | 'none' =>
-      playing ? 'pause' : s.pos < s.moves.length ? 'play' : !solvedNow() ? 'solve' : s.moves.length ? 'play' : 'none';
-    const solveButton = withIcon(h('button', { type: 'button', id: 'solve', onclick: () => {
+    /** Solve, only where the computer can solve it: Pause while its solution plays, greyed out when there is nothing to solve. */
+    const solveMode = (): 'pause' | 'solve' | 'none' => (playing && solving ? 'pause' : solvedNow() ? 'none' : 'solve');
+    const solveButton = withIcon(h('button', { type: 'button', id: 'solve', hidden: !puzzle.solver, onclick: () => {
       const mode = solveMode();
       stop(); busy = false; say('');
-      if (mode === 'play') { playing = true; if (s.pos >= s.moves.length) jump(0); playOn(); }
       if (mode === 'solve') void doSolve();
       draw();
     } }, t('simSolve')), 'solve', 'word-icon');
@@ -414,10 +435,10 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       return patternThen;
     };
     const turnedNow = (): KTransformation => { patternNow(); return turnedThen!; };
-    /** The Marker's switch, in a row with the back view's at the bottom left of the picture. */
-    const placeSwitch = () => {
+    /** The Marker's switch and the speed, in a row with the back view's at the bottom left of the picture. */
+    const placeSwitch = (withMarker = true) => {
       const backSwitch = view.querySelector('.back-switch');
-      view.append(h('div', { class: 'view-tools' }, ...(backSwitch ? [backSwitch] : []), h('div', { class: 'marker-switch' }, markerSwitch)));
+      view.append(h('div', { class: 'view-tools' }, ...(backSwitch ? [backSwitch] : []), withMarker && h('div', { class: 'marker-switch' }, markerSwitch), speedBox));
     };
 
     const challengeBox = h('input', { type: 'checkbox', id: 'challenge', onchange: act(() => {
@@ -490,17 +511,59 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         marks[at] = r.m;
       })();
     } }, t('undoRemove'));
+    const removeMark = act(() => {}); // stops playing and clears the message, as every action does
+    function unmark(i: number): void {
+      const m = marks[i];
+      if (!m) return;
+      removeMark();
+      marks[i] = undefined;
+      say(t('bookmarkRemoved', { n: i + 1 })); // a slip can be undone (the user's wish)
+      message.append(' ', undoRemove);
+      removed = { i, m };
+      draw();
+    }
+    /** How far a bookmark must be dragged out of its row to go, px (the user's wish, 2026-12-26: no ×). */
+    const AWAY = 40, TAP = 6;
     const markButtons = marks.map((_, i) => {
-      const go = button(String(i + 1), () => { const m = marks[i]; if (m) { s = backToMark(s, m); picture(applied(s)); } }, { 'data-bookmark': String(i + 1) });
-      const remove = button('×', () => {
-        const m = marks[i];
-        marks[i] = undefined;
-        if (!m) return;
-        say(t('bookmarkRemoved', { n: i + 1 })); // a slip can be undone (the user's wish)
-        message.append(' ', undoRemove);
-        removed = { i, m };
-      }, { class: 'unmark', 'aria-label': t('bookmarkRemove', { n: i + 1 }), title: t('bookmarkRemove', { n: i + 1 }) });
-      return { go, el: h('span', { class: 'mark', hidden: true }, go, remove) };
+      let dragged = false;
+      const goTo = act(() => { const m = marks[i]; if (m) { s = backToMark(s, m); picture(applied(s)); } });
+      const go = h('button', { type: 'button', 'data-bookmark': String(i + 1), onclick: () => {
+        if (dragged) { dragged = false; return; } // the click that ends a drag: nothing more, so the message about a removal stays
+        goTo();
+      } }, String(i + 1));
+      const el = h('span', { class: 'mark', hidden: true }, go);
+      // Dragged off its row and let go there, a bookmark is removed; let go nearer, it goes back.
+      let from: { x: number; y: number; id: number } | undefined;
+      const away = () => {
+        const row = el.parentElement!.getBoundingClientRect(), box = el.getBoundingClientRect();
+        const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+        return Math.max(row.left - x, x - row.right, row.top - y, y - row.bottom);
+      };
+      const end = (remove: boolean) => {
+        from = undefined;
+        el.style.transform = '';
+        el.classList.remove('dragged', 'leaving');
+        if (remove) unmark(i);
+      };
+      go.addEventListener('pointerdown', (e) => {
+        if (go.disabled || e.button > 0) return;
+        from = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        dragged = false;
+        go.setPointerCapture(e.pointerId);
+      });
+      go.addEventListener('pointermove', (e) => {
+        if (!from || e.pointerId !== from.id) return;
+        const dx = e.clientX - from.x, dy = e.clientY - from.y;
+        if (!dragged && Math.hypot(dx, dy) < TAP) return;
+        dragged = true;
+        el.classList.add('dragged');
+        el.style.transform = `translate(${dx}px, ${dy}px)`;
+        el.classList.toggle('leaving', away() > AWAY);
+      });
+      go.addEventListener('pointerup', (e) => { if (from && e.pointerId === from.id) end(dragged && el.classList.contains('leaving')); });
+      go.addEventListener('pointercancel', () => { if (from) end(false); dragged = false; });
+      go.addEventListener('keydown', (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); unmark(i); } });
+      return { go, el };
     });
     function drawMarks(): void {
       const now = markOf(s), full = marks.every(Boolean);
@@ -526,8 +589,13 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       prev.disabled = busy || s.pos === 0;
       next.disabled = busy || s.pos >= s.moves.length;
       const mode = solveMode();
-      label(solveButton, t(({ pause: 'simPause', play: 'simPlay', solve: 'simSolve', none: 'simSolve' } as const)[mode]), mode === 'pause' ? 'pause' : mode === 'play' ? 'play' : 'solve');
+      label(solveButton, t(mode === 'pause' ? 'simPause' : 'simSolve'), mode === 'pause' ? 'pause' : 'solve');
       solveButton.disabled = busy || mode === 'none';
+      for (const [b, way] of [[playBack, -1], [playForward, 1]] as const) {
+        const now = playing && !solving && playWay === way;
+        label(b, t(now ? 'simPause' : way > 0 ? 'simPlayForward' : 'simPlayBack'), now ? 'pause' : way > 0 ? 'play' : 'playBack');
+        b.disabled = busy || (!now && (way > 0 ? s.pos >= s.moves.length : s.pos === 0));
+      }
       scrambleButton.disabled = busy;
       shareButton.disabled = busy || applied(s).length === 0;
       checkSolved();
@@ -544,8 +612,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         const split = s.solution?.from ?? s.moves.length;
         const li = (b: HTMLElement) => h('li', {}, b);
         list.replaceChildren(...items.slice(0, split).map(li),
-          ...(s.solution ? [h('li', { class: 'divider', id: 'solution-kind', 'data-kind': s.solution.kind },
-            t(s.solution.kind === 'computer' ? 'simComputer' : 'simRetrace'))] : []),
+          ...(s.solution ? [h('li', { class: 'divider', id: 'solution-kind' }, t('simComputer'))] : []),
           ...items.slice(split).map(li));
       }
       // Grouped by the bookmarks that lie on these moves: from the start to the first, from it to the next, and so on.
@@ -567,7 +634,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
       h('div', { class: 'bar' }, group(t('groupPuzzle'), scrambleButton, solveButton, resetButton, link && shareButton),
         store && h('label', { class: 'check' }, challengeBox, t('challenge')), extra?.()),
       challengeRow,
-      h('div', { class: 'bar' }, group(t('groupSteps'), prev, next, count, countShort),
+      h('div', { class: 'bar' }, group(t('groupSteps'), playBack, prev, next, playForward, count, countShort),
         group(t('groupBookmarks'), h('span', { class: 'marks' }, bookmarkButton, ...markButtons.map((b) => b.el)))),
       message, setup, list);
     addEventListener('keydown', (e) => {
@@ -648,7 +715,7 @@ export function simulator(puzzle: PuzzleType, signal: AbortSignal, { extra, stor
         Object.assign(actions, { tappable: (at: Point) => !!under(at), tap: (at: Point) => { const f = under(at); if (f) marker!.toggle(f); } });
         turnByDragging(view, gridHold(view, LOOPOVER, (square) => loopoverArrows(kpuzzle, square, turns)), actions, signal);
       }
-      if (puzzle.flat) { if (puzzle.id !== 'loopover') addButtons(); return; }
+      if (puzzle.flat) { if (puzzle.id !== 'loopover') { addButtons(); placeSwitch(false); } return; }
       try {
         const [views, solid] = await Promise.all([viewsOf(player, signal), solidNow()]);
         if (signal.aborted) return;

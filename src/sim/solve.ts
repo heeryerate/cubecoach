@@ -1,5 +1,5 @@
 import type { KPattern, KPuzzle } from 'cubing/kpuzzle';
-import { applied, retrace, steps, type Session } from './session';
+import { applied, steps, type Session } from './session';
 
 export interface Solver {
   /** `stop` fires at the time limit. */
@@ -55,15 +55,15 @@ const centresHome = (p: KPattern): boolean => {
     .every((o) => p.patternData[o]!.pieces.every((x, i) => x === solved.patternData[o]!.pieces[i]));
 };
 
-export interface Solution { steps: string[]; kind: 'computer' | 'retrace' }
+export interface Solution { steps: string[] }
 
 /**
- * A computer solution if there is a solver and its answer, once applied, really solves the puzzle.
- * Otherwise the way back. Never rejects because of the solver.
+ * A computer solution if there is a solver and its answer, once applied, really solves the puzzle; otherwise none (no retracing: the user's
+ * wish, 2026-12-26, as playing backward does that). Never rejects because of the solver.
  */
-export async function solve(kpuzzle: KPuzzle, session: Session, solver?: Solver, limitMs = 8000): Promise<Solution> {
+export async function solve(kpuzzle: KPuzzle, session: Session, solver?: Solver, limitMs = 8000): Promise<Solution | undefined> {
   const pattern = kpuzzle.defaultPattern().applyAlg(applied(session).join(' '));
-  if (isSolved(pattern)) return { steps: [], kind: 'computer' };
+  if (isSolved(pattern)) return { steps: [] };
   if (solver) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = new AbortController();
@@ -78,8 +78,8 @@ export async function solve(kpuzzle: KPuzzle, session: Session, solver?: Solver,
         if (solver.possible && !solver.possible(at, step)) throw new Error(`impossible turn: ${step}`);
         at = at.applyAlg(step);
       }
-      if (isSolved(at)) return { steps: found, kind: 'computer' };
-    } catch { /* retrace instead */ } finally { clearTimeout(timer); }
+      if (isSolved(at)) return { steps: found };
+    } catch { /* none found */ } finally { clearTimeout(timer); }
   }
-  return { steps: retrace(session), kind: 'retrace' };
+  return undefined;
 }

@@ -87,6 +87,6 @@ describe('Void Cube', () => {
     }
     expect(middle).toBeGreaterThan(10);
     const find = (p: KPattern) => solveVoid(p, async () => "M2 U'"); // what would be left after the first M
-    expect(await solve(home.kpuzzle, fresh(['U', 'M']), { find, centresHome: true })).toEqual({ steps: ['M', 'M2', "U'"], kind: 'computer' });
+    expect(await solve(home.kpuzzle, fresh(['U', 'M']), { find, centresHome: true })).toEqual({ steps: ['M', 'M2', "U'"] });
   });
 });

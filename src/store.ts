@@ -100,6 +100,7 @@ export class Store {
       ...(typeof saved.timerPuzzle === 'string' ? { timerPuzzle: saved.timerPuzzle } : {}),
       ...(typeof saved.showScrambled === 'boolean' ? { showScrambled: saved.showScrambled } : {}),
       ...(BACK_VIEWS.includes(saved.backView) ? { backView: saved.backView } : {}),
+      ...(SPEEDS.includes(saved.speed) ? { speed: saved.speed } : {}),
     };
   }
   saveSettings(change: Partial<Settings>): void {
@@ -110,9 +111,12 @@ export class Store {
 /** How the view from behind is shown: not at all, small in the top left corner (the default), or as large as the front, beside it. */
 export const BACK_VIEWS = ['off', 'thumb', 'side'] as const;
 export type BackView = typeof BACK_VIEWS[number];
+/** How fast turns are shown, as a multiple of the library's pace (the user's wish, 2026-12-26). Unset means 4, as before. */
+export const SPEEDS = [.5, 1, 2, 4, 8] as const;
+export type Speed = typeof SPEEDS[number];
 
 /**
  * `breakShape`: turns may bring a rectangular cube out of its shape. `timerPuzzle`: the puzzle last chosen on the timer page.
  * `backView`: unset means `thumb`.
  */
-export interface Settings { inspection: boolean; breakShape: boolean; timerPuzzle?: string; showScrambled?: boolean; backView?: BackView }
+export interface Settings { inspection: boolean; breakShape: boolean; timerPuzzle?: string; showScrambled?: boolean; backView?: BackView; speed?: Speed }

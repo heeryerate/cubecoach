@@ -79,8 +79,9 @@ export function facetAt(solid: Solid, project: Project, eye: Vec, [x, y]: Point,
   }).sort((a, b) => far(a) - far(b))[0];
 }
 
-/** The turns that move a sticker: one for each clearly different direction, the one turning closest to it first. */
-export function arrowsFor(solid: Solid, facet: Facet, project: Project): Arrow[] {
+/** The turns that move a sticker: one for each clearly different direction, the one turning closest to it first. Where turns are equally close (the
+ *  four corners around a Skewb centre), the one closest to the point pressed, `at`, comes first: so pressing towards a corner chooses its turns. */
+export function arrowsFor(solid: Solid, facet: Facet, project: Project, at?: Vec): Arrow[] {
   const out = unit(facet.centre), [cx, cy] = project(facet.centre);
   const all = solid.grips.filter((g) => g.moves(facet)).flatMap((g) => {
     const way = cross(scale(g.axis, Math.sign(g.angle)), facet.centre);
@@ -89,11 +90,12 @@ export function arrowsFor(solid: Solid, facet: Facet, project: Project): Arrow[]
     const [x, y] = project(plus(facet.centre, scale(unit(along), 1e-3)));
     const length = Math.hypot(x - cx, y - cy);
     if (length < 1e-9) return [];
-    return [{ g, x: (x - cx) / length, y: (y - cy) / length, spins: !g.ownSide && Math.abs(dot(g.axis, facet.normal)) > .999, near: dot(g.axis, out) }];
+    return [{ g, x: (x - cx) / length, y: (y - cy) / length, spins: !g.ownSide && Math.abs(dot(g.axis, facet.normal)) > .999, near: dot(g.axis, out),
+      pressed: at ? dot(g.axis, unit(at)) : 0 }];
   });
   const others = all.filter((a) => !a.spins); // a turn of its own side only spins the sticker in place
   const kept: typeof all = [];
-  for (const a of (others.length ? others : all).sort((a, b) => (Math.abs(b.near - a.near) > 1e-6 ? b.near - a.near : a.g.size - b.g.size))) {
+  for (const a of (others.length ? others : all).sort((a, b) => (Math.abs(b.near - a.near) > 1e-6 ? b.near - a.near : a.g.size !== b.g.size ? a.g.size - b.g.size : b.pressed - a.pressed))) {
     if (kept.every((k) => Math.abs(k.x * a.x + k.y * a.y) < Math.cos(APART * Math.PI / 180))) kept.push(a);
   }
   return kept.flatMap(({ g, x, y }) => [

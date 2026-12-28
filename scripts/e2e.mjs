@@ -59,6 +59,13 @@ function driver(b) {
     }
     throw new Error('no arrows on any block');
   };
+  /** Drags a bookmark by (dx, dy) px and lets go: far off its row it is removed, near it goes back. */
+  const dragMark = async (n, dx, dy) => {
+    const at = await b.evaluate(`(() => { const e = ${$(`[data-bookmark="${n}"]`)}; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await press('mousePressed', at);
+    for (const part of [.1, .5, 1]) await press('mouseMoved', [at[0] + dx * part, at[1] + dy * part]);
+    await press('mouseReleased', [at[0] + dx, at[1] + dy]);
+  };
   const pull = async (at, a, far = 32) => {
     for (const part of [.3, .6, 1]) await press('mouseMoved', [at[0] + a.x * far * part, at[1] + a.y * far * part]);
   };
@@ -119,10 +126,10 @@ function driver(b) {
     // Most checks below aim at the two views side by side; the thumbnail, the default, has checks of its own.
     await b.evaluate(`localStorage.setItem('cubecoach:settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('cubecoach:settings') ?? '{}'), backView: 'side' }))`);
   };
-  return { b, text, click, phase, key, touch, size, go, mouse, solves, noSideScroll, shot, look, differ, still, settled, returnsTo, open, press, spot, arrows, grab, pull, make };
+  return { b, text, click, phase, key, touch, size, go, mouse, solves, noSideScroll, shot, look, differ, still, settled, returnsTo, open, press, spot, arrows, grab, pull, make, dragMark };
 }
 const main = driver(b);
-const { text, click, phase, key, touch, size, go, mouse, solves, noSideScroll, shot, settled, still, press, spot, arrows, grab, pull, make, returnsTo } = main;
+const { text, click, phase, key, touch, size, go, mouse, solves, noSideScroll, shot, settled, still, press, spot, arrows, grab, pull, make, returnsTo, dragMark } = main;
 
 async function spaceSolve(ms) {
   await key('keyDown'); await phase('ready'); await key('keyUp'); await phase('running');
@@ -225,7 +232,7 @@ try {
     assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.side-name')].map((x) => x.textContent)`), solid ? ['Front', 'Back'] : [], id);
     const start = await settled(undefined, 8); // the two views can appear one after the other
     assert.equal(await b.evaluate(`!!${$('#notes')} || /Notes|Turn it|More turns/.test(${$('main')}.innerText)`), false, id);
-    assert.deepEqual(await b.evaluate(`${player}.experimentalModel.tempoScale.get().then((speed) => [speed, !!${$('#speed')}])`), [4, false], `${id}: fast, without a choice`);
+    assert.deepEqual(await b.evaluate(`${player}.experimentalModel.tempoScale.get().then((speed) => [speed, ${$('#speed')}?.value])`), [4, '4'], `${id}: four times the library's pace at first, with a choice`);
     assert.equal(await b.evaluate(`!!${$('.turns')}`), !turnable, `${id}: buttons only where dragging is not possible`);
     if (id === '1x1x3') { // its top only spins in place: neither a press nor the player's own handling may turn it
       const at = await spot(.254, .2);
@@ -327,9 +334,19 @@ try {
     };
     if (id !== 'square1') await own(); // and a turn of one's own
     if (await b.evaluate(solvedNow)) await own(); // which solves Pyramorphix one time in twelve
+    if (!computer.includes(id)) { // no Solve (no retracing, the user's wish): play backward to the scramble, forward to the end
+      assert.equal(await b.evaluate(`${$('#solve')}.hidden`), true, `${id}: no Solve without a computer solver`);
+      const m = await b.evaluate(`document.querySelectorAll('#moves button').length`);
+      if (m === 0) { assert.equal(await b.evaluate(`${$('#play-back')}.disabled && ${$('#play')}.disabled`), true, `${id}: nothing to play`); return; }
+      await click('#play-back');
+      await b.until(`${$('#count')}.textContent === 'Step 0 of ${m}' && ${$('#play-back')}.getAttribute('aria-label') === 'Play backward'`, 30000); await still();
+      await click('#play');
+      await b.until(`${$('#count')}.textContent === 'Step ${m} of ${m}' && ${$('#play')}.getAttribute('aria-label') === 'Play forward'`, 30000); await still();
+      if (['square1', 'redi-cube', 'mirror-4x4', 'arrow-4x4', 'cubic-3x3x9', 'clock', 'starminx-combo', '2x3x3', '3x4x5', '4x5x7'].includes(id)) await shot('sim-' + id);
+      return;
+    }
     await click('#solve');
     await b.until($('#solution-kind'), 30000);
-    assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), computer.includes(id) ? 'computer' : 'retrace', `${id} (line 330)`);
     await b.evaluate(`(() => { const s = document.querySelector('#solve'); if (s.getAttribute('aria-label') === 'Pause') s.click(); })()`); // Solve plays it: stop
     if (['333', 'square1', 'redi-cube', 'void-cube', 'mirror-cube', 'mirror-4x4', 'arrow-cube', 'arrow-4x4', 'gear-cube', 'cubic-3x3x9', 'megaminx', 'clock', 'starminx-combo', '1x1x3', '2x3x3', '3x4x5', '4x5x7'].includes(id)) { await settled(await b.evaluate(solvedNow) ? undefined : start); await shot('sim-' + id); } // a short solution may have played to the end
     const n = await b.evaluate(`document.querySelectorAll('#moves button').length`);
@@ -435,11 +452,7 @@ try {
   await click('#scramble-sim');
   await b.until(`!${$('#solve')}.disabled && !${$('.setup')}.hidden`);
   await settled(box);
-  await click('#solve');
-  await b.until($('#solution-kind'), 30000);
-  assert.equal(await b.evaluate(solvedNow), false);
-  await b.evaluate(`[...document.querySelectorAll('#moves button')].at(-1).click()`);
-  assert.equal(await b.evaluate(solvedNow), true);
+  assert.equal(await b.evaluate(`${$('#solve')}.hidden`), true, 'no computer solver for a 3x4x5 keeping its shape: no Solve');
   await shot('shape-off');
   await size(390, 850, true);
   await noSideScroll('a box with its choice, on a phone');
@@ -453,7 +466,6 @@ try {
   await b.until(`!${$('#solve')}.disabled && !${$('.setup')}.hidden`);
   await click('#solve');
   await b.until($('#solution-kind'), 30000);
-  assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), 'computer');
   for (const id of ['3x3x4', '333']) { await go(`collection/${id}`, ready); assert.equal(await b.evaluate(`!!${choice}`), false, `${id} has nothing to choose`); }
   await go('collection/3x4x5', `${choice} && ${ready}`);
   await click('#break-shape');
@@ -505,8 +517,8 @@ try {
   await click('#scramble-sim');
   await b.until(`!${$('#solve')}.disabled && !${$('.setup')}.hidden`);
   await click('#solve');
-  await b.until($('#solution-kind'), 15000);
-  assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), 'retrace');
+  await b.until(`${$('.simulator .message')}.textContent === 'No solution found.'`, 15000); // no retracing in its place
+  assert.equal(await b.evaluate(`document.querySelector('#solution-kind')`), null);
   assert.equal(await b.evaluate('window.stopped'), 2);
   await b.send('Page.reload');
   await b.until(player);
@@ -728,7 +740,7 @@ try {
   await openLink(partwayLink.hash.slice(2).split('?')[0], partwayLink.hash.split('?')[1], linkReady);
   assert.equal(await b.evaluate(`${$('#challenge')}.checked`), false);
   // It holds two states: S1, the link opened before (R U), and S2, where it was shared (R U U', so R), with the step between.
-  const marked = () => b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark + '=' + x.title.split(': ')[1]).join(' ')`);
+  const marked = () => b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark + '=' + x.title.split(': ')[1].replace(/\. Drag away to remove$/, '')).join(' ')`);
   const current = () => b.evaluate(`${$('[data-bookmark][aria-current]')}?.dataset.bookmark ?? ''`);
   const grouped = () => b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => (x.parentElement.classList.contains('group-start') ? '|' : '') + (x.dataset.group ?? '-')).join(' ')`);
   assert.deepEqual([await marked(), await current(), await b.evaluate(`!!${$('.pair')}`), await b.evaluate(`${$('.setup')}.hidden`)], ['1=O 2=S1 3=S2', '3', false, true], 'its states as bookmarks: O, S1, S2');
@@ -796,24 +808,36 @@ try {
   await settled(undefined, 8);
   done('challenge mode: counted once by hand, not after Solve, done at three, then on by itself; shared links, good and bad');
 
-  await b.evaluate(`void (${player}.tempoScale = 0.5)`);
+  // Play backward and forward from any step, at a speed chosen on the picture and kept (the user's wish, 2026-12-26).
+  const speed = async (n) => { await b.evaluate(`(() => { const s = ${$('#speed')}; s.value = '${n}'; s.dispatchEvent(new Event('change')); })()`); };
+  const named = (s) => b.evaluate(`${$(s)}.getAttribute('aria-label')`);
+  assert.equal(await b.evaluate(`${$('#speed')}.value`), '4', 'four times the library\'s pace at first');
+  await speed(.5);
+  assert.equal(await b.evaluate(`${player}.experimentalModel.tempoScale.get()`), .5);
   await click('#reset');
   for (const step of ['U', 'L', 'R']) await make(step);
   await click('#moves li:first-child button');
-  assert.equal(await text('#solve'), 'Play');
-  await click('#solve');
-  assert.equal(await text('#solve'), 'Pause');
-  await click('#solve');
-  assert.equal(await text('#solve'), 'Play');
-  await b.evaluate(`void (${player}.tempoScale = 4)`);
-  await click('#moves li:first-child button');
-  assert.equal(await steps(), 'Step 1 of 3');
-  await click('#solve');
-  await b.until(`${$('#count')}.textContent === 'Step 3 of 3' && ${$('#solve')}.textContent === 'Solve'`); // at the end, not solved: Solve again
-  await click('#prev');
+  assert.deepEqual([await named('#play-back'), await named('#play')], ['Play backward', 'Play forward']);
+  await click('#play');
+  assert.deepEqual([await named('#play'), await named('#play-back')], ['Pause', 'Play backward']);
+  await click('#play');
+  assert.equal(await named('#play'), 'Play forward', 'paused');
+  await speed(8);
+  await click('#moves li:nth-child(2) button');
+  await click('#play-back');
+  assert.equal(await named('#play-back'), 'Pause');
+  await b.until(`${$('#count')}.textContent === 'Step 0 of 3' && ${$('#play-back')}.disabled`, 10000);
+  await click('#play');
+  await b.until(`${$('#count')}.textContent === 'Step 3 of 3' && ${$('#play')}.disabled && ${$('#solve')}.textContent === 'Solve'`, 10000); // at the end, not solved
+  await b.send('Page.reload');
+  await b.until(`${$('.view.turnable')} && ${$('#speed')}?.value === '8'`, 60000);
+  assert.equal(await b.evaluate(`${player}.experimentalModel.tempoScale.get()`), 8, 'the speed is kept');
+  await speed(4);
+  for (const step of ['U', 'L', 'R']) await make(step);
+  await click('#moves li:nth-child(2) button');
   await make("U'");
   assert.equal(await b.evaluate(`[...document.querySelectorAll('#moves button')].map((x) => x.textContent).join(' ')`), "U L U'");
-  done('play, pause, and a new turn from the middle');
+  done('play backward and forward, pause, the speed kept, and a new turn from the middle');
 
   // Bookmarks: up to three; back along the moves keeps the later ones to redo; after another way the bookmark's moves come back;
   // a new scramble clears them, a challenge's Reset does not; small in full screen.
@@ -846,24 +870,29 @@ try {
     await click('#prev'); await still();
     assert.equal(await can(), false, 'not a fourth');
     assert.match(await b.evaluate(`${$('#bookmark')}.title`), /Three bookmarks/);
-    assert.equal(await b.evaluate(`${$('[data-bookmark="2"]')}.title`), 'Bookmark 2: step 5');
-    await click('[data-bookmark="2"] + .unmark');
+    assert.equal(await b.evaluate(`${$('[data-bookmark="2"]')}.title`), 'Bookmark 2: step 5. Drag away to remove');
+    assert.equal(await b.evaluate(`document.querySelector('.unmark')`), null, 'no ×');
+    await dragMark(2, 15, 6); // not far enough: it goes back, and nothing else happens
+    assert.deepEqual([await marked(), await steps()], ['1 2 3', 'Step 3 of 5'], 'a short drag changes nothing');
+    await dragMark(2, 10, 90); // off the row: removed (the user's wish: no ×)
     assert.deepEqual([await marked(), await current(), await can()], ['1 3', '1', false], 'removed, and the numbers stay; here is already 1');
     // A slip can be undone from the message, until the next action.
     const title2 = await b.evaluate(`${$('[data-bookmark="2"]')}.title`);
     assert.equal(await message(), 'Bookmark 2 removed. Undo');
     await click('.undo-remove');
     assert.deepEqual([await marked(), await message(), await b.evaluate(`${$('[data-bookmark="2"]')}.title`)], ['1 2 3', '', title2], 'Undo brings it back, at its number');
-    await click('[data-bookmark="2"] + .unmark');
+    await b.evaluate(`${$('[data-bookmark="2"]')}.focus()`);
+    await key('keyDown', 'Delete', 'Delete'); await key('keyUp', 'Delete', 'Delete'); // and by keyboard
+    assert.equal(await marked(), '1 3', 'Delete removes the bookmark in focus');
     await click('#prev'); await still(); await click('#next'); await still();
     assert.equal(await b.evaluate(`!!${$('.undo-remove')}?.isConnected && ${$('.simulator .message')}.contains(${$('.undo-remove')})`), false, 'gone after the next action');
     await click('#prev'); await still();
     assert.equal(await can(), true);
     await click('#bookmark');
     assert.equal(await marked(), '1 2 3', 'the free number is taken');
-    // Full screen: small, with their ×, and they work.
+    // Full screen: small, and they work.
     await mouse('.full-screen'); await b.until($('.simulator.full'));
-    assert.ok(await b.evaluate(`(() => { const r = ${$('[data-bookmark="1"]')}.getBoundingClientRect(); return r.height > 0 && r.height <= 40 && r.bottom <= innerHeight && ${$('.unmark')}.offsetParent !== null && ${$('#bookmark')}.offsetParent !== null; })()`), 'bookmarks in full screen, with their ×');
+    assert.ok(await b.evaluate(`(() => { const r = ${$('[data-bookmark="1"]')}.getBoundingClientRect(); return r.height > 0 && r.height <= 40 && r.bottom <= innerHeight && ${$('#bookmark')}.offsetParent !== null; })()`), 'bookmarks in full screen');
     await shot('bookmarks-full');
     await click('[data-bookmark="1"]'); await still();
     assert.equal(await steps(), 'Step 3 of 5');
@@ -934,9 +963,9 @@ try {
   // While playing, taking hold of a block pauses.
   await b.evaluate(`void (${player}.tempoScale = 0.5)`);
   for (const step of ['U', 'L', 'R']) await make(step);
-  await click('#moves li:first-child button'); await click('#solve');
+  await click('#moves li:first-child button'); await click('#play');
   const held = await grab(.265, .535);
-  assert.equal(await text('#solve'), 'Play');
+  assert.equal(await b.evaluate(`${$('#play')}.getAttribute('aria-label')`), 'Play forward');
   const kept = Number((await steps()).split(' ')[1]);
   await pull(held.at, held.list[0]); await press('mouseReleased', held.at);
   assert.equal(await steps(), `Step ${kept + 1} of ${kept + 1}`);
@@ -1052,7 +1081,7 @@ try {
   await still();
   for (let last; last !== (last = await angle());) await wait(100); // the view swings on a little
   const small = await sizeOf('.view'), turnedTo = await angle();
-  const KEPT = ['#prev', '#next', '#reset', '#scramble-sim', '#solve', '#bookmark', '.full-screen'], WAITING = ['#count', '#moves', '.setup', '#share', '#challenge', '.group-name'];
+  const KEPT = ['#play-back', '#prev', '#next', '#play', '#reset', '#scramble-sim', '#solve', '#bookmark', '.full-screen'], WAITING = ['#count', '#moves', '.setup', '#share', '#challenge', '.group-name'];
   /** In full screen: the views take nearly all of it, and only small undo, redo, Reset, Scramble, Solve and Exit are in sight. */
   const fullLooks = async (name, side = false) => {
     const [vw, vh] = await sizeOf('.view'), [w, h] = await b.evaluate('[innerWidth, innerHeight]');
@@ -1170,7 +1199,6 @@ try {
       const before = (await list()).split(' ').length;
       await click('#solve');
       await b.until($('#solution-kind'), 30000);
-      assert.equal(await b.evaluate(`${$('#solution-kind')}.dataset.kind`), 'computer', await list());
       await b.evaluate(`[...document.querySelectorAll('#moves button')].at(-1).click()`);
       assert.ok((await list()).split(' ').length > before);
       assert.equal(await b.evaluate(solvedNow), true, await list());
@@ -1306,7 +1334,7 @@ try {
     await b.evaluate(`location.hash = '#/collection/void-cube?s=R%20U%20F&n=3'`);
     await b.until(`(${on('collection/void-cube')}) && ${$('.view.turnable')} && !${$('#solve')}.disabled && !${$('.setup')}.hidden`, 60000);
     await click('#solve'); // which plays the solution: then back to its start
-    await b.until(`${$('#solution-kind')} && ${$('#count')}.textContent === 'Step 3 of 3' && ${$('#solve')}.textContent === 'Play'`, 60000); await still();
+    await b.until(`${$('#solution-kind')} && ${$('#count')}.textContent === 'Step 3 of 3' && ${$('#solve')}.disabled`, 60000); await still();
     for (let i = 0; i < 3; i++) { await click('#prev'); await still(); }
     for (let i = 0; i < 3; i++) { await click('#bookmark'); await click('#next'); await still(); }
     assert.equal(await b.evaluate(`document.querySelectorAll('.mark:not([hidden])').length`), 3);
@@ -1325,33 +1353,33 @@ try {
     {
       if (width === 390) await shot('phone-buttons');
       await mouse('.full-screen'); await b.until($('.simulator.full'));
-      // One line: undo, redo, Reset, Scramble and Solve as icons, Bookmark, 1 2 3 with their ×.
-      const row = await b.evaluate(`(() => { const items = [...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent && !e.closest('.view') && !e.classList.contains('full-screen')); const mids = items.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return [Math.max(...mids) - Math.min(...mids) < 6, items.length]; })()`);
-      assert.deepEqual(row, [true, 12], `${width}: full screen in one line`);
-      // Undo and redo at the left edge, Solve, Scramble and Reset at the right, the bookmarks between (no slip from one to the other).
-      assert.ok(await b.evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), [p, n, m, so, sc, re] = ['#prev', '#next', '.marks', '#solve', '#scramble-sim', '#reset'].map(r);
-        return p.left < 20 && p.right <= n.left && n.right <= m.left && m.right <= so.left && so.right <= sc.left && sc.right <= re.left && re.right > innerWidth - 20; })()`), `${width}: undo and redo far from Reset and Scramble`);
+      // One line of play, undo, redo, play, then Solve, Scramble and Reset as icons; Bookmark and 1 2 3 on a line below.
+      const row = await b.evaluate(`(() => { const items = [...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent && !e.closest('.view') && !e.closest('.marks') && !e.classList.contains('full-screen')); const mids = items.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return [Math.max(...mids) - Math.min(...mids) < 6, items.length]; })()`);
+      assert.deepEqual(row, [true, 7], `${width}: full screen's buttons in one line`);
+      // Play, undo and redo at the left edge, Solve, Scramble and Reset at the right (no slip from one to the other); the bookmarks below.
+      assert.ok(await b.evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), [pb, p, n, pl, so, sc, re, m] = ['#play-back', '#prev', '#next', '#play', '#solve', '#scramble-sim', '#reset', '.marks'].map(r);
+        return pb.left < 20 && pb.right <= p.left && p.right <= n.left && n.right <= pl.left && pl.right + 20 <= so.left && so.right <= sc.left && sc.right <= re.left && re.right > innerWidth - 20 && m.top >= re.bottom; })()`), `${width}: undo and redo far from Reset and Scramble`);
       assert.deepEqual(await b.evaluate(`['#scramble-sim', '#solve'].map((s) => [${$('#scramble-sim')} && document.querySelector(s + ' .icon').getBoundingClientRect().width > 0, document.querySelector(s + ' .label').offsetParent, document.querySelector(s).getAttribute('aria-label')])`),
-        [[true, null, 'Rescramble'], [true, null, 'Play']], 'Scramble and Solve as named icons');
+        [[true, null, 'Rescramble'], [true, null, 'Solve']], 'Scramble and Solve as named icons');
       assert.ok(await b.evaluate(`[...document.querySelectorAll('.simulator.full button')].filter((e) => e.offsetParent).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })`), 'every button of full screen on the screen');
       assert.equal(await b.evaluate(`[...document.querySelectorAll('[data-bookmark]')].filter((e) => e.offsetParent).length`), 3);
       if (width === 390) await shot('phone-full-bookmarks');
-      await click('[data-bookmark="2"] + .unmark');
+      await dragMark(2, 0, -90);
       assert.equal(await b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark).join(' ')`), '1 3', 'a bookmark removed in full screen');
       assert.ok(await b.evaluate(`(() => { const r = ${$('.undo-remove')}.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`), 'Undo on the screen in full screen');
       await click('.undo-remove');
       assert.equal(await b.evaluate(`[...document.querySelectorAll('.mark:not([hidden]) [data-bookmark]')].map((x) => x.dataset.bookmark).join(' ')`), '1 2 3', 'and back');
-      await click('[data-bookmark="2"] + .unmark');
+      await dragMark(2, 0, -90);
       await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
     }
   }
-  await click('#solve'); assert.deepEqual(await b.evaluate(`[${$('#solve')}.textContent, ${$('#solve')}.getAttribute('aria-label'), ${$('#solve path')}.getAttribute('d')]`), ['Pause', 'Pause', 'M5.5 3v10M10.5 3v10'], 'Solve plays: Pause, word and name');
-  await click('#solve'); assert.equal(await b.evaluate(`${$('#solve')}.getAttribute('aria-label')`), 'Play');
+  await click('#play-back'); assert.deepEqual(await b.evaluate(`[${$('#play-back')}.getAttribute('aria-label'), ${$('#play-back path')}.getAttribute('d')]`), ['Pause', 'M5.5 3v10M10.5 3v10'], 'playing backward: Pause, icon and name');
+  await click('#play-back'); assert.equal(await b.evaluate(`${$('#play-back')}.getAttribute('aria-label')`), 'Play backward');
   // A phone on its side: undo and redo at the top of the column, Solve, Scramble and Reset at the bottom.
   await size(844, 390, true);
   await mouse('.full-screen'); await b.until($('.simulator.full'));
-  assert.ok(await b.evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), [p, n, so, sc, re] = ['#prev', '#next', '#solve', '#scramble-sim', '#reset'].map(r);
-    return p.top < 20 && p.bottom <= n.top && n.bottom + 60 < so.top && so.bottom <= sc.top && sc.bottom <= re.top && re.bottom <= innerHeight && re.bottom > innerHeight - 20; })()`), 'on its side: undo and redo far from Reset and Scramble');
+  assert.ok(await b.evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), [pb, p, n, pl, so, sc, re] = ['#play-back', '#prev', '#next', '#play', '#solve', '#scramble-sim', '#reset'].map(r);
+    return p.top < 20 && Math.abs(n.top - p.top) < 2 && n.left >= p.right && pb.top >= p.bottom && Math.abs(pl.top - pb.top) < 2 && pl.left >= pb.right && pb.bottom + 60 < so.top && so.bottom <= sc.top && sc.bottom <= re.top && re.bottom <= innerHeight && re.bottom > innerHeight - 20; })()`), 'on its side: undo and redo far from Reset and Scramble');
   await shot('phone-side-full');
   await mouse('.full-screen'); await b.until(`!${$('.simulator.full')}`);
   await size(1200, 850);

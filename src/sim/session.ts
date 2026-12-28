@@ -6,8 +6,8 @@ export interface Session {
   moves: string[];
   /** How many of `moves` are applied. */
   pos: number;
-  /** Set while the list ends in a solution: where it starts, and how it was found. */
-  solution?: { from: number; kind: 'computer' | 'retrace' };
+  /** Set while the list ends in the computer's solution: where it starts. */
+  solution?: { from: number };
 }
 
 export const fresh = (scramble: string[] = [], half: ReadonlySet<string> = new Set()): Session => ({ scramble, half, moves: [], pos: 0 });
@@ -43,8 +43,8 @@ export function retrace(s: Session): string[] {
   return kept.reverse().map((step) => invert(step, s.half));
 }
 
-export const withSolution = (s: Session, solution: string[], kind: 'computer' | 'retrace'): Session =>
-  ({ scramble: s.scramble, half: s.half, moves: [...s.moves.slice(0, s.pos), ...solution], pos: s.pos, solution: { from: s.pos, kind } });
+export const withSolution = (s: Session, solution: string[]): Session =>
+  ({ scramble: s.scramble, half: s.half, moves: [...s.moves.slice(0, s.pos), ...solution], pos: s.pos, solution: { from: s.pos } });
 
 /** A bookmark: the moves applied now. */
 export const mark = (s: Session): string[] => s.moves.slice(0, s.pos);

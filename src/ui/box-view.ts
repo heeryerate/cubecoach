@@ -25,6 +25,7 @@ const EDGE = .027, LIFT = .0015; // Square-1, Redi Cube and Void Cube: how far s
 /** One side to draw: its outline in black, and on it a sticker or bare plastic. Both anticlockwise seen from outside. */
 interface Side { outline: readonly Vec[]; sticker: readonly Vec[]; color: string; /** A point that sees all of the outline, where its first does not. */ middle?: Vec;
   /** Its sticker shines: this is the way it faces, on which its colour depends. */ shine?: Vec;
+  /** The metal that shines, silver if none: the share of red, green and blue it gives back. */ tint?: readonly number[];
   /** Drawn in black on the sticker, each anticlockwise seen from outside and convex. */ marks?: readonly Vec[][] }
 /** A puzzle that the library cannot draw. Turns go by the library's name, without the amount; '' is none. */
 export interface Drawing {
@@ -101,11 +102,11 @@ export const crazyDrawing: Drawing = {
     return twoParts(of(false), of(true), crazyMotion(turn, pattern));
   },
 };
-/** One colour, silver, over black that shows in the grooves and inside. */
+/** One colour, gold, over black that shows in the grooves and inside. */
 export const eggDrawing: Drawing = {
   parts(pattern, turn) {
     const all = eggSides(pattern), of = (moving: boolean) => all.filter((s) => s.turns.includes(turn) === moving).map(({ outline, normal, sticker, silver }): Side =>
-      ({ outline, sticker: silver, color: BARE, shine: sticker ? normal : undefined }));
+      ({ outline, sticker: silver, color: BARE, shine: sticker ? normal : undefined, tint: GOLD }));
     return twoParts(of(false), of(true), eggMotion(turn, pattern));
   },
 };
@@ -136,7 +137,9 @@ export const arrowDrawing = (edge: number): Drawing => ({
   },
 });
 /** Silver, lit from above and a little from the front left. No two of the six ways look alike. */
-const silver = ({ x, y, z }: { x: number; y: number; z: number }) => [.97, .98, 1].map((tint) => tint * (.76 + .2 * y + .07 * z - .1 * x));
+const silver = ({ x, y, z }: { x: number; y: number; z: number }, tint: readonly number[] = [.97, .98, 1]) => tint.map((share) => Math.min(1, share * (.76 + .2 * y + .07 * z - .1 * x)));
+/** The Egg Skewb's gold (the user's wish, 2026-12-24). */
+const GOLD = [1.08, .78, .26];
 const FINE = .011; // the teeth of the Gear Cube are narrow
 export const gearDrawing: Drawing = {
   parts: (pattern, turn) => gearParts(pattern, turn).map(({ sides, motions }) => ({ motions, sides: sides.map(({ outline, centre, normal, shows, middle, sticker }) =>
@@ -157,22 +160,22 @@ export async function drawOwn(player: TwistyPlayer, drawing: Drawing, signal: Ab
   const material = new MeshBasicMaterial({ vertexColors: true });
   const meshes: InstanceType<typeof Mesh>[] = [];
   /** The stickers that shine: where their corners are in the list of colours. */
-  const shining = new Map<InstanceType<typeof Mesh>, { from: number; to: number; way: Vec }[]>();
+  const shining = new Map<InstanceType<typeof Mesh>, { from: number; to: number; way: Vec; tint?: readonly number[] }[]>();
   for (const old of scene.children) old.visible = false;
   signal.addEventListener('abort', () => { for (const m of meshes) m.geometry.dispose(); material.dispose(); });
 
   function fill(mesh: InstanceType<typeof Mesh>, sides: Side[]): void {
-    const points: number[] = [], colors: number[] = [], shines: { from: number; to: number; way: Vec }[] = [];
+    const points: number[] = [], colors: number[] = [], shines: { from: number; to: number; way: Vec; tint?: readonly number[] }[] = [];
     const paint = (at: readonly Vec[], color: string, middle?: Vec) => {
       const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
       const around = middle ? [middle, ...at, at[0]!] : at;
       for (let i = 2; i < around.length; i++) for (const p of [around[0]!, around[i - 1]!, around[i]!]) { points.push(...p); colors.push(...rgb); }
     };
-    for (const { outline, sticker, color, middle, shine, marks } of sides) {
+    for (const { outline, sticker, color, middle, shine, tint, marks } of sides) {
       paint(outline, '#000000', middle);
       const from = points.length / 3;
       paint(sticker, color, middle && middle.map((n) => n * (1 + LIFT / Math.hypot(...middle))) as unknown as Vec);
-      if (shine) shines.push({ from, to: points.length / 3, way: shine });
+      if (shine) shines.push({ from, to: points.length / 3, way: shine, tint });
       for (const mark of marks ?? []) paint(mark, '#151515');
     }
     shining.set(mesh, shines);
@@ -186,8 +189,8 @@ export async function drawOwn(player: TwistyPlayer, drawing: Drawing, signal: Ab
   /** Gives what shines the colour for the way it faces now. */
   function light(mesh: InstanceType<typeof Mesh>): void {
     const all = shining.get(mesh)!, colors = mesh.geometry.getAttribute('color');
-    for (const { from, to, way } of all) {
-      const [r, g, b] = silver(new Vector3(...way).applyQuaternion(mesh.quaternion)) as [number, number, number];
+    for (const { from, to, way, tint } of all) {
+      const [r, g, b] = silver(new Vector3(...way).applyQuaternion(mesh.quaternion), tint) as [number, number, number];
       for (let i = from; i < to; i++) colors.setXYZ(i, r, g, b);
     }
     if (all.length) colors.needsUpdate = true;
